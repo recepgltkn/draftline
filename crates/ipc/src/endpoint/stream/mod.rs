@@ -289,7 +289,7 @@ impl Drop for ServerProcess {
 /// would hand its session requests, message text included, to whoever
 /// answered. The kernel knows who that is, so ask it.
 #[cfg(unix)]
-fn check_peer(stream: &Inner) -> std::io::Result<()> {
+pub(super) fn check_peer(stream: &Inner) -> std::io::Result<()> {
     let peer = peer_uid(stream)?;
     let us = rustix::process::getuid().as_raw();
     if peer == us {

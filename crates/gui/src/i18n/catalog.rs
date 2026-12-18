@@ -1,5 +1,29 @@
 // Keep both translations together so additions are reviewed as a pair.
 catalog! {
+    McpEnabled => ("Enable MCP", "Ativar MCP");
+    McpClients => ("MCP clients", "Clientes MCP");
+    McpCodexConnected => ("Codex is connected", "Codex está conectado");
+    McpCodexDisconnected => ("Codex is disconnected", "Codex está desconectado");
+    McpCheckConnection => ("Check connection", "Verificar conexão");
+    McpConnectionUnknown => ("Connection not checked", "Conexão não verificada");
+    McpCopyCodexConfig => ("Copy Codex configuration", "Copiar configuração do Codex");
+    McpPermissionUpdateFailed => ("Could not update MCP settings.", "Não foi possível alterar a configuração MCP.");
+
+    MenuCut => ("Cut", "Recortar");
+    MenuCopy => ("Copy", "Copiar");
+    MenuPaste => ("Paste", "Colar");
+    MenuSelectAll => ("Select All", "Selecionar tudo");
+    MenuSettings => ("Settings…", "Configurações…");
+    MenuQuit => ("Quit Draftline", "Sair do Draftline");
+    NoMcpDraftReady => ("No MCP draft is ready for this conversation.", "Nenhum rascunho MCP está pronto para esta conversa.");
+    McpComposerBusy => ("Finish the current composer action before loading an MCP draft.", "Conclua a edição atual antes de carregar um rascunho MCP.");
+    McpQuoteMissing => ("Load the original message in this conversation before loading the quote.", "Carregue a mensagem original desta conversa antes de carregar a citação.");
+
+    FollowSystemAppearance => ("Follow system", "Seguir o sistema");
+    LightAppearance => ("Light", "Claro");
+    DarkAppearance => ("Dark", "Escuro");
+    LoadMcpDraft => ("Load MCP Draft", "Carregar rascunho MCP");
+
     BackToChats => ("Back to chats", "Voltar às conversas");
     SearchInConversation => ("Search in conversation", "Buscar na conversa");
     VoiceCall => ("Voice call", "Chamada de voz");
@@ -241,7 +265,7 @@ catalog! {
     Diagnostics => ("DIAGNOSTICS", "DIAGNÓSTICO");
     Background => ("BACKGROUND", "SEGUNDO PLANO");
     KeepRunningInBackground => ("Keep running in the background after closing the window", "Continuar em segundo plano ao fechar a janela");
-    KeepRunningNote => ("Off: closing the window also stops OxideZap, so it uses no memory. On: it stays in the menu bar or tray and notifications keep arriving; quit it from the tray icon.", "Desligado: fechar a janela também encerra o OxideZap e libera a memória. Ligado: ele continua na barra de menus ou na bandeja e as notificações continuam chegando; encerre pelo ícone da bandeja.");
+    KeepRunningNote => ("Off: closing the window also stops Draftline, so it uses no memory. On: it stays in the menu bar or tray and notifications keep arriving; quit it from the tray icon.", "Desligado: fechar a janela também encerra o Draftline e libera a memória. Ligado: ele continua na barra de menus ou na bandeja e as notificações continuam chegando; encerre pelo ícone da bandeja.");
     LogLevel => ("Log level", "Nível de log");
     KeptIn => ("Kept in", "Salvo em");
     NowhereItLastsForThisRun => ("nowhere — it lasts for this run", "nenhum local, vale apenas nesta execução");

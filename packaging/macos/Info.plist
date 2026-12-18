@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>org.oxidezap.client.local</string>
+    <key>CFBundleDisplayName</key><string>Draftline</string>
+    <key>CFBundleName</key><string>Draftline</string>
+    <key>CFBundleExecutable</key><string>oxidezap</string>
+    <key>CFBundleIconFile</key><string>Draftline.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSCameraUsageDescription</key><string>Draftline uses the camera for video calls.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Draftline uses the microphone for calls and voice messages.</string>
+</dict>
+</plist>

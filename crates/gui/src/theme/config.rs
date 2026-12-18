@@ -339,8 +339,8 @@ mod tests {
     #[test]
     fn nothing_configured_is_the_product_default() {
         let settings = ThemeSettings::default();
-        assert_eq!(settings.preset, Preset::TokyoNight);
-        assert_eq!(settings.palette, TOKYO_NIGHT);
+        assert_eq!(settings.preset, Preset::System);
+        assert_eq!(settings.palette, Preset::System.palette());
         assert!(settings.problems.is_empty(), "absence is not a problem");
     }
 
@@ -372,7 +372,8 @@ mod tests {
             resolve(r##"{ "colors": { "primary": "not a colour", "danger": "#ff0000" } }"##);
         assert_eq!(settings.palette.danger, Rgb(0xff0000));
         assert_eq!(
-            settings.palette.primary, TOKYO_NIGHT.primary,
+            settings.palette.primary,
+            Preset::System.palette().primary,
             "the unparseable key falls back rather than blanking the role"
         );
         assert_eq!(settings.problems.len(), 1);
@@ -381,21 +382,21 @@ mod tests {
     #[test]
     fn unknown_role_is_reported_not_fatal() {
         let settings = resolve(r##"{ "colors": { "bakcground": "#000000" } }"##);
-        assert_eq!(settings.palette, TOKYO_NIGHT);
+        assert_eq!(settings.palette, Preset::System.palette());
         assert!(settings.problems[0].contains("bakcground"));
     }
 
     #[test]
     fn malformed_json_still_yields_a_usable_theme() {
         let settings = resolve("{ this is not json");
-        assert_eq!(settings.palette, TOKYO_NIGHT);
+        assert_eq!(settings.palette, Preset::System.palette());
         assert_eq!(settings.problems.len(), 1);
     }
 
     #[test]
     fn unknown_preset_falls_back_and_is_reported() {
         let settings = resolve(r##"{ "extends": "dracula" }"##);
-        assert_eq!(settings.preset, Preset::TokyoNight);
+        assert_eq!(settings.preset, Preset::System);
         assert!(settings.problems[0].contains("dracula"));
     }
 

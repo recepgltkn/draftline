@@ -230,14 +230,20 @@ impl Palette {
 #[serde(rename_all = "kebab-case")]
 pub enum Preset {
     #[default]
+    System,
     TokyoNight,
+    DraftlineLight,
+    DraftlineDark,
     TokyoNightStorm,
     TokyoNightLight,
 }
 
 impl Preset {
     /// Every preset, in the order Settings offers them.
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 6] = [
+        Self::System,
+        Self::DraftlineLight,
+        Self::DraftlineDark,
         Self::TokyoNight,
         Self::TokyoNightStorm,
         Self::TokyoNightLight,
@@ -246,6 +252,9 @@ impl Preset {
     /// The value written to `extends`.
     pub fn id(self) -> &'static str {
         match self {
+            Self::System => "system",
+            Self::DraftlineLight => "draftline-light",
+            Self::DraftlineDark => "draftline-dark",
             Self::TokyoNight => "tokyo-night",
             Self::TokyoNightStorm => "tokyo-night-storm",
             Self::TokyoNightLight => "tokyo-night-light",
@@ -254,6 +263,9 @@ impl Preset {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::System => crate::tr!(FollowSystemAppearance),
+            Self::DraftlineLight => crate::tr!(LightAppearance),
+            Self::DraftlineDark => crate::tr!(DarkAppearance),
             Self::TokyoNight => "Tokyo Night",
             Self::TokyoNightStorm => "Tokyo Night Storm",
             Self::TokyoNightLight => "Tokyo Night Light",
@@ -262,11 +274,13 @@ impl Preset {
 
     /// Whether the preset wants gpui-component's dark base theme underneath.
     pub fn is_dark(self) -> bool {
-        !matches!(self, Self::TokyoNightLight)
+        !matches!(self, Self::TokyoNightLight | Self::DraftlineLight)
     }
 
     pub fn palette(self) -> Palette {
         match self {
+            Self::System | Self::DraftlineDark => DRAFTLINE_DARK,
+            Self::DraftlineLight => DRAFTLINE_LIGHT,
             Self::TokyoNight => TOKYO_NIGHT,
             Self::TokyoNightStorm => TOKYO_NIGHT_STORM,
             Self::TokyoNightLight => TOKYO_NIGHT_LIGHT,
@@ -402,6 +416,44 @@ pub const TOKYO_NIGHT_LIGHT: Palette = Palette {
         rgb(0xc64343),
         rgb(0x118c74),
     ],
+};
+
+const DRAFTLINE_LIGHT: Palette = Palette {
+    background: rgb(0xfcfdfb),
+    sidebar: rgb(0xf2f6f4),
+    secondary: rgb(0xeef4f1),
+    elevated: rgb(0xfcfdfb),
+    foreground: rgb(0x182332),
+    muted_foreground: rgb(0x495b6e),
+    subtle_foreground: rgb(0x5c6d80),
+    faint_foreground: rgb(0x77869a),
+    border: rgb(0xd8e5df),
+    list_hover: rgb(0xe8f0ed),
+    list_active: rgb(0xdcedea),
+    primary: rgb(0x185e62),
+    ring: rgb(0x237779),
+    message_sent: rgb(0xd8eee6),
+    message_received: rgb(0xf1f4f0),
+    ..TOKYO_NIGHT_LIGHT
+};
+
+const DRAFTLINE_DARK: Palette = Palette {
+    background: rgb(0x131d24),
+    sidebar: rgb(0x19272f),
+    secondary: rgb(0x213138),
+    elevated: rgb(0x263740),
+    foreground: rgb(0xe8eef6),
+    muted_foreground: rgb(0xb6c4d4),
+    subtle_foreground: rgb(0x9eafc2),
+    faint_foreground: rgb(0x8394aa),
+    border: rgb(0x374b55),
+    list_hover: rgb(0x25363e),
+    list_active: rgb(0x29434c),
+    primary: rgb(0xa2f4da),
+    ring: rgb(0x85d9ca),
+    message_sent: rgb(0x234b4d),
+    message_received: rgb(0x25363e),
+    ..TOKYO_NIGHT
 };
 
 #[cfg(test)]

@@ -36,6 +36,7 @@ pub use palette::{Palette, Preset, Rgb};
 /// resolved scale and the provenance Settings needs to explain itself.
 pub struct ProductTheme {
     pub palette: Palette,
+    configured_palette: Palette,
     /// The scale in force: the base font the user asked for, fitted to the
     /// window. Everything drawn reads this one.
     pub metrics: Metrics,
@@ -79,6 +80,7 @@ impl ProductTheme {
             language: settings.language,
             fit,
             palette: settings.palette,
+            configured_palette: settings.palette,
             preset: settings.preset,
             problems: settings.problems,
             location,
@@ -91,7 +93,7 @@ impl ProductTheme {
     pub fn settings(&self) -> ThemeSettings {
         ThemeSettings {
             preset: self.preset,
-            palette: self.palette,
+            palette: self.configured_palette,
             density: self.metrics.density(),
             font_size: self.base_font_size,
             language: self.language,
@@ -134,6 +136,7 @@ pub fn init(cx: &mut App) {
     // by the next poll, where a stamp taken afterwards would have claimed to
     // have already read it.
     let loaded_at = config::revision();
+    cx.set_global(SystemAppearance(cx.window_appearance()));
     let settings = config::load();
     for problem in &settings.problems {
         log::warn!("theme.json: {problem}");
@@ -202,18 +205,51 @@ fn install_resolved(
     // would then sit at 7.7px in a header our own chrome drew at 10.
     if crate::i18n::Language::current() != settings.language {
         settings.language.activate();
+        crate::update_menus(cx);
     }
     crate::platform::locale::apply(settings.language.code());
     // GPUI Kit ships its own translated control strings under regional tags.
     gpui_component::set_locale(match settings.language {
         crate::i18n::Language::English => "en",
         crate::i18n::Language::Portuguese => "pt-BR",
+        crate::i18n::Language::Turkish => "en",
     });
     let metrics = Metrics::new(settings.font_size * fit, settings.density);
-    apply::apply(&settings, metrics.rem_size(), cx);
-    cx.set_global(ProductTheme::from_settings(
-        settings, fit, metrics, loaded_at,
-    ));
+    let resolved = if settings.preset == Preset::System {
+        let appearance = cx.global::<SystemAppearance>().0;
+        let preset = match appearance {
+            gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark => {
+                Preset::DraftlineDark
+            }
+            gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight => {
+                Preset::DraftlineLight
+            }
+        };
+        let mut file = settings.to_file();
+        file.extends = Some(preset.id().to_owned());
+        ThemeSettings::resolve(&file)
+    } else {
+        settings.clone()
+    };
+    apply::apply(&resolved, metrics.rem_size(), cx);
+    let mut product = ProductTheme::from_settings(settings, fit, metrics, loaded_at);
+    product.palette = resolved.palette;
+    cx.set_global(product);
+}
+
+struct SystemAppearance(gpui::WindowAppearance);
+impl Global for SystemAppearance {}
+
+pub fn sync_system_appearance(appearance: gpui::WindowAppearance, cx: &mut App) {
+    if cx.global::<SystemAppearance>().0 == appearance {
+        return;
+    }
+    cx.set_global(SystemAppearance(appearance));
+    let current = cx.global::<ProductTheme>();
+    if current.preset == Preset::System {
+        install(current.settings(), cx);
+        cx.refresh_windows();
+    }
 }
 
 /// Whether there is a `theme.json` worth polling at all.

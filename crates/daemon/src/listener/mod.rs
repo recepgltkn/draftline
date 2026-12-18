@@ -17,6 +17,8 @@
 
 use anyhow::{Context, Result};
 
+#[cfg(target_os = "macos")]
+pub mod mcp;
 #[cfg(windows)]
 mod security;
 #[cfg(test)]

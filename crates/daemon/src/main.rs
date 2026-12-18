@@ -263,6 +263,17 @@ async fn run(hub: Arc<tray::TrayHub>) -> Result<()> {
         tokio::spawn(async move { listener::web::run(config, registry, slots).await })
     });
 
+    #[cfg(target_os = "macos")]
+    let mcp_task = {
+        let registry = Arc::clone(&registry);
+        let stores = Arc::clone(&stores);
+        Some(tokio::spawn(async move {
+            if let Err(error) = listener::mcp::listen(registry, stores).await {
+                log::warn!("local MCP endpoint stopped: {error:#}");
+            }
+        }))
+    };
+
     let server_outcome = tokio::select! {
         result = server::run(&claim, Arc::clone(&registry), Arc::clone(&slots)) => {
             // Fatal, and it has to reach the exit code: a supervisor that sees
@@ -297,6 +308,11 @@ async fn run(hub: Arc<tray::TrayHub>) -> Result<()> {
     // down with it), so unlike before this request is unconditional rather
     // than gated on which branch above returned.
     shutdown::request("daemon exiting");
+    #[cfg(target_os = "macos")]
+    if let Some(task) = mcp_task {
+        task.abort();
+        let _ = task.await;
+    }
     tray_updates.abort();
     relink_updates.abort();
     // While that drains, a repeated signal escalates rather than queues

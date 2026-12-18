@@ -1,9 +1,14 @@
-# oxidezap
+# Draftline
 
-An unofficial WhatsApp client in Rust, built on
+Draftline is an open-source, unofficial WhatsApp client forked from
+[Oxidezap](https://github.com/oxidezap/client). It uses Rust and GPUI and builds on
 [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust).
 
 Not affiliated with, endorsed by, or connected to WhatsApp or Meta.
+
+The macOS development roadmap prioritizes local MCP access with user-managed
+permissions, auditable actions, and message sending controlled by the native
+interface. See [local MCP setup](docs/draftline-mcp.md) for the tools available in the macOS build.
 
 ## Status
 
@@ -260,3 +265,26 @@ document and has no privileged access.
 ## License
 
 MIT.
+
+### Language and appearance
+
+Choose **Settings → Appearance → Language → Türkçe** to use the Turkish
+interface. Save the language choice to keep it after relaunch. **Follow
+system** is the default for new configurations and follows the window’s
+light or dark appearance while Draftline is running. Existing saved
+presets remain available, including manual Draftline light and dark
+presets.
+
+### Local Apple Silicon application bundle
+
+Build the ARM64 release binaries and run the local packager.
+
+```bash
+cargo build --locked --release --target aarch64-apple-darwin \
+  --bin oxidezap --bin oxidezapd --bin oxidezap-cli --bin draftline-mcp
+packaging/macos/package.sh target/aarch64-apple-darwin/release dist/macos
+```
+
+The packager produces `Draftline.app` and `Draftline-arm64.dmg`. It uses ad hoc
+signing by default. See [macOS development notes](docs/macos-development.md)
+for signing, baseline measurements and outstanding work.

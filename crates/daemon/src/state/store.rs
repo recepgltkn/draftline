@@ -313,6 +313,26 @@ impl StateStore {
             .filter(|&until| until < chrono::DateTime::<chrono::Utc>::MAX_UTC.timestamp_millis())
     }
 
+    #[cfg(target_os = "macos")]
+    pub(super) fn linked_identity(&self) -> Option<String> {
+        self.lock().account.as_ref()?.jid.clone()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn mcp_scope(
+        &self,
+        identity: &str,
+        chat: &str,
+    ) -> Option<(usize, ConnectionState, Option<ChatSummary>)> {
+        let state = self.lock();
+        if state.account.as_ref()?.jid.as_deref()? != identity {
+            return None;
+        }
+        let summary = state.chats.get(chat).map(|entry| &entry.summary);
+        let summary = summary.filter(|chat| !chat.is_status()).cloned();
+        Some((state.account_generation, state.connection.clone(), summary))
+    }
+
     /// The summary held for `jid`, if any.
     pub(super) fn chat(&self, jid: &str) -> Option<ChatSummary> {
         self.lock().chats.get(jid).map(|e| e.summary.clone())

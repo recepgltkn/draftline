@@ -30,10 +30,12 @@ pub enum SettingsSection {
     Storage,
     Plugins,
     Advanced,
+    #[cfg(target_os = "macos")]
+    Mcp,
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 8 + cfg!(target_os = "macos") as usize] = [
         Self::Account,
         Self::Appearance,
         Self::Notifications,
@@ -42,6 +44,8 @@ impl SettingsSection {
         Self::Storage,
         Self::Plugins,
         Self::Advanced,
+        #[cfg(target_os = "macos")]
+        Self::Mcp,
     ];
 
     pub fn label(self) -> &'static str {
@@ -54,6 +58,8 @@ impl SettingsSection {
             Self::Storage => crate::tr!(StorageMedia),
             Self::Plugins => crate::tr!(PluginsText),
             Self::Advanced => crate::tr!(Advanced),
+            #[cfg(target_os = "macos")]
+            Self::Mcp => "MCP",
         }
     }
 
@@ -67,6 +73,8 @@ impl SettingsSection {
             Self::Storage => "storage",
             Self::Plugins => "plugins",
             Self::Advanced => "advanced",
+            #[cfg(target_os = "macos")]
+            Self::Mcp => "mcp",
         }
     }
 }
@@ -74,6 +82,8 @@ impl SettingsSection {
 /// What the Settings screen is showing and editing.
 pub struct SettingsState {
     pub section: SettingsSection,
+    #[cfg(target_os = "macos")]
+    pub mcp_connected: Option<bool>,
     /// The theme as it would be saved. Edited live so the window shows the
     /// result while it is being chosen, which is the only honest way to pick
     /// a colour.
@@ -87,6 +97,8 @@ impl SettingsState {
     pub fn new(current: ThemeSettings) -> Self {
         Self {
             section: SettingsSection::default(),
+            #[cfg(target_os = "macos")]
+            mcp_connected: None,
             draft: current.clone(),
             original: current,
         }
@@ -166,6 +178,13 @@ pub(super) struct Settings {
 }
 
 impl Settings {
+    #[cfg(target_os = "macos")]
+    pub(super) fn update_mcp_status(&mut self, connected: Option<bool>) {
+        if let Some(open) = self.open.as_mut() {
+            open.mcp_connected = connected;
+        }
+    }
+
     pub(super) fn new() -> Self {
         Self {
             open: None,

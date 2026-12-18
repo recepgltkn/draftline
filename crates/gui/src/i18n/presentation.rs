@@ -67,18 +67,20 @@ impl Language {
     }
 
     pub fn typing(self, summary: &TypingSummary, is_group: bool, compact: bool) -> String {
-        if self != Language::Portuguese {
+        if self == Language::English {
             return if compact {
                 summary.compact_label(is_group)
             } else {
                 summary.label()
             };
         }
-        let verb = match (summary.kind, summary.total == 1) {
-            (ComposingKind::Text, true) => "está digitando",
-            (ComposingKind::Text, false) => "estão digitando",
-            (ComposingKind::Audio, true) => "está gravando áudio",
-            (ComposingKind::Audio, false) => "estão gravando áudio",
+        let verb = match (self, summary.kind, summary.total == 1) {
+            (Language::Turkish, ComposingKind::Text, _) => "yazıyor",
+            (Language::Turkish, ComposingKind::Audio, _) => "ses kaydediyor",
+            (_, ComposingKind::Text, true) => "está digitando",
+            (_, ComposingKind::Text, false) => "estão digitando",
+            (_, ComposingKind::Audio, true) => "está gravando áudio",
+            (_, ComposingKind::Audio, false) => "estão gravando áudio",
         };
         if !is_group {
             return format!("{verb}…");
@@ -91,6 +93,19 @@ impl Language {
     }
 
     pub fn call_title(self, record: &CallRecord) -> String {
+        if self == Language::Turkish {
+            let kind = if record.is_video {
+                "görüntülü arama"
+            } else {
+                "sesli arama"
+            };
+            return match (record.outcome, record.is_outgoing) {
+                (CallOutcome::Missed, true) => format!("Yanıtsız {kind}"),
+                (CallOutcome::Missed, false) => format!("Cevapsız {kind}"),
+                _ if record.is_video => "Görüntülü arama".to_owned(),
+                _ => "Sesli arama".to_owned(),
+            };
+        }
         if self != Language::Portuguese {
             return record.title();
         }
@@ -114,6 +129,14 @@ impl Language {
     }
 
     pub fn call_detail(self, record: &CallRecord) -> String {
+        if self == Language::Turkish {
+            let direction = if record.is_outgoing { "Giden" } else { "Gelen" };
+            return match record.outcome {
+                CallOutcome::Completed(secs) => format!("{direction} · {}", format_duration(secs)),
+                CallOutcome::Missed => "Geri aramak için dokunun".to_owned(),
+                CallOutcome::Declined => format!("{direction} · Reddedildi"),
+            };
+        }
         if self != Language::Portuguese {
             return record.detail();
         }

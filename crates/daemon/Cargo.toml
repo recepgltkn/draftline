@@ -43,7 +43,9 @@ serde_json = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["macros", "sync", "time", "io-util"] }
 # The clock behind the pairing deadline and the local send id, through the
 # library's pluggable TimeProvider rather than std (see /clippy.toml).
+serde = { workspace = true, features = ["derive"] }
 wacore = { workspace = true }
+oxidezap-chat-store = { workspace = true }
 # `Jid` parsing: a group's sender is a participant, not the conversation, and
 # only a real JID parse can tell those apart.
 wacore-binary = { workspace = true }

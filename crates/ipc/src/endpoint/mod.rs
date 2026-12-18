@@ -11,9 +11,13 @@
 //! in, because a process parks a thread in a read and a page is handed a
 //! callback, and pretending those are one shape would cost more than it saves.
 
+#[cfg(target_os = "macos")]
+mod mcp;
 /// The transports an operating system provides.
 #[cfg(not(target_family = "wasm"))]
 mod stream;
+#[cfg(target_os = "macos")]
+pub use mcp::exchange_mcp;
 /// The transport between two tabs of one origin, where one of them holds the
 /// session and the others are front ends onto it.
 #[cfg(target_family = "wasm")]

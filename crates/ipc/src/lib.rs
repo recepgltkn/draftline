@@ -30,6 +30,9 @@ mod endpoint;
 /// exists to put around the domain types.
 pub mod framing;
 mod link;
+pub mod mcp;
+#[cfg(target_os = "macos")]
+pub use endpoint::exchange_mcp;
 #[cfg(feature = "legacy-protocol")]
 mod protocol;
 /// How a tab with no session finds the tab that has one.

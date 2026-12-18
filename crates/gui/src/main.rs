@@ -79,7 +79,7 @@ fn open_the_window(launch_intent: Option<oxidezap_core::SendIntent>) {
         // Before anything asks for one: a page's text system starts empty and
         // resolving a font it has not been given is a panic, not a fallback.
         crate::platform::fonts(cx);
-        cx.set_app_identity(crate::platform::window_identity::APP_ID, "OxideZap");
+        cx.set_app_identity(crate::platform::window_identity::APP_ID, "Draftline");
         gpui_component::init(cx);
         // Reads ~/.config/oxidezap/theme.json over a preset. Cannot fail: a
         // missing or malformed file resolves to the product default and
@@ -93,13 +93,19 @@ fn open_the_window(launch_intent: Option<oxidezap_core::SendIntent>) {
         let mut options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(gpui::TitlebarOptions {
-                title: Some(SharedString::from("WhatsApp")),
+                title: Some(SharedString::from("Draftline")),
                 ..Default::default()
             }),
             ..Default::default()
         };
         crate::platform::window_identity::apply(&mut options, cx);
         if let Err(error) = cx.open_window(options, |window, cx| {
+            crate::theme::sync_system_appearance(window.appearance(), cx);
+            window
+                .observe_window_appearance(|window, cx| {
+                    crate::theme::sync_system_appearance(window.appearance(), cx);
+                })
+                .detach();
             let view = cx.new(WhatsAppApp::new);
             // However the app ends — close button, Cmd-Q, the menu — the
             // daemon goes with it unless the person chose otherwise.
@@ -191,9 +197,6 @@ fn open_the_window(launch_intent: Option<oxidezap_core::SendIntent>) {
 /// The menu bar. Without one the system shows only the previous app's menus
 /// over this window, which reads as the app not being there at all.
 fn install_menus(cx: &mut App) {
-    use gpui::{Menu, MenuItem, OsAction};
-    use gpui_component::input::{Copy, Cut, Paste, SelectAll};
-
     cx.on_action(|_: &crate::app::Quit, cx| cx.quit());
     // `load`, not `new`: only it resolves the `secondary` alias to Command on
     // macOS and Control elsewhere. See `init_app_bindings`.
@@ -206,18 +209,34 @@ fn install_menus(cx: &mut App) {
         cx,
     )
     .expect("valid application shortcut")]);
-    cx.set_menus(vec![
-        Menu::new("OxideZap").items([
-            MenuItem::action("Settings…", crate::app::OpenSettings),
+    update_menus(cx);
+}
+
+pub(crate) fn update_menus(cx: &mut App) {
+    use gpui::{Menu, MenuItem, OsAction};
+    use gpui_component::input::{Copy, Cut, Paste, SelectAll};
+    let edit = vec![
+        MenuItem::os_action(crate::tr!(MenuCut), Cut, OsAction::Cut),
+        MenuItem::os_action(crate::tr!(MenuCopy), Copy, OsAction::Copy),
+        MenuItem::os_action(crate::tr!(MenuPaste), Paste, OsAction::Paste),
+        MenuItem::os_action(crate::tr!(MenuSelectAll), SelectAll, OsAction::SelectAll),
+    ];
+    #[cfg(target_os = "macos")]
+    let edit = {
+        let mut edit = edit;
+        edit.extend([
             MenuItem::separator(),
-            MenuItem::action("Quit OxideZap", crate::app::Quit),
+            MenuItem::action(crate::tr!(LoadMcpDraft), crate::app::LoadMcpDraft),
+        ]);
+        edit
+    };
+    cx.set_menus(vec![
+        Menu::new("Draftline").items([
+            MenuItem::action(crate::tr!(MenuSettings), crate::app::OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action(crate::tr!(MenuQuit), crate::app::Quit),
         ]),
-        Menu::new("Edit").items([
-            MenuItem::os_action("Cut", Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
-        ]),
+        Menu::new(crate::tr!(Edit)).items(edit),
     ]);
 }
 

@@ -7,12 +7,13 @@ pub enum Language {
     #[default]
     English,
     Portuguese,
+    Turkish,
 }
 
 static LANGUAGE: AtomicU8 = AtomicU8::new(Language::English as u8);
 
 impl Language {
-    pub const ALL: [Self; 2] = [Self::English, Self::Portuguese];
+    pub const ALL: [Self; 3] = [Self::English, Self::Portuguese, Self::Turkish];
     pub fn parse(code: &str) -> Self {
         match code
             .split(['-', '_'])
@@ -21,6 +22,7 @@ impl Language {
             .to_ascii_lowercase()
             .as_str()
         {
+            "tr" => Self::Turkish,
             "pt" => Self::Portuguese,
             _ => Self::English,
         }
@@ -29,17 +31,20 @@ impl Language {
         match self {
             Self::English => "en",
             Self::Portuguese => "pt",
+            Self::Turkish => "tr",
         }
     }
     pub const fn name(self) -> &'static str {
         match self {
             Self::English => "English",
             Self::Portuguese => "Português",
+            Self::Turkish => "Türkçe",
         }
     }
     pub fn current() -> Self {
         match LANGUAGE.load(Ordering::Relaxed) {
             1 => Self::Portuguese,
+            2 => Self::Turkish,
             _ => Self::English,
         }
     }
@@ -58,6 +63,7 @@ macro_rules! catalog {
                 match self {
                     Self::English => match message { $(TextKey::$key => $en,)* },
                     Self::Portuguese => match message { $(TextKey::$key => $pt,)* },
+                    Self::Turkish => turkish(message),
                 }
             }
         }
@@ -74,14 +80,16 @@ macro_rules! catalog {
 }
 
 include!("catalog.rs");
+include!("turkish.rs");
 
 macro_rules! formatted_catalog {
-    ($($key:ident($($arg:ident),*) => ($en:literal, $pt:literal);)*) => {
+    ($($key:ident($($arg:ident),*) => ($en:literal, $pt:literal, $tr:literal);)*) => {
         impl Language {
             $(pub fn $key(self, $($arg: impl std::fmt::Display),*) -> String {
                 match self {
                     Self::English => format!($en, $($arg = $arg),*),
                     Self::Portuguese => format!($pt, $($arg = $arg),*),
+                    Self::Turkish => format!($tr, $($arg = $arg),*),
                 }
             })*
         }
@@ -112,6 +120,7 @@ mod tests {
         for tag in ["pt", "pt-BR", "pt-PT", "PT_br"] {
             assert_eq!(Language::parse(tag), Language::Portuguese, "{tag}");
         }
+        assert_eq!(Language::parse("tr-TR"), Language::Turkish);
         for language in Language::ALL {
             assert_eq!(Language::parse(language.code()), language);
         }

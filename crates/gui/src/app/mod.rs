@@ -20,6 +20,8 @@ pub use editing::EditMessage;
 mod forward;
 #[cfg(test)]
 mod frame_cost;
+#[cfg(target_os = "macos")]
+mod mcp_drafts;
 mod media;
 mod media_ctl;
 mod media_materialization;
@@ -27,6 +29,8 @@ mod message_actions;
 mod messages;
 pub mod notices;
 mod open_chat;
+#[cfg(target_os = "macos")]
+actions!(mcp, [LoadMcpDraft]);
 mod paging;
 mod plugins_ctl;
 mod recording;
@@ -475,7 +479,7 @@ pub const CALL_CONTEXT: &str = "Call";
 pub const VIEWER_CONTEXT: &str = "MediaViewer";
 
 /// Maximum number of video players to keep cached (each holds decoded frames)
-const MAX_VIDEO_PLAYERS: usize = 10;
+const MAX_VIDEO_PLAYERS: usize = 4;
 
 /// How many bytes of decoded images to keep cached.
 ///
@@ -532,7 +536,7 @@ const MAX_DECODED_IMAGES: usize = 50;
 /// — walking fifty long chats left fifty histories resident, with nothing
 /// but an account reset to clear them. The other two caches beside it are
 /// bounded for the same reason; this one was not.
-const MAX_CACHED_TIMELINES: usize = 8;
+const MAX_CACHED_TIMELINES: usize = 4;
 
 /// Download timeout in seconds (for audio/video downloads)
 /// How long a download somebody asked for is allowed to take.
@@ -3366,6 +3370,36 @@ impl WhatsAppApp {
         cx: &mut Context<Self>,
     ) {
         match event {
+            InputAreaEvent::MentionQuery(query) => {
+                let options = self
+                    .selected_chat
+                    .as_deref()
+                    .and_then(|jid| self.group_members(jid))
+                    .map_or_else(Vec::new, |roster| {
+                        let query = query.to_lowercase();
+                        roster
+                            .members
+                            .iter()
+                            .filter(|member| !member.is_self)
+                            .filter_map(|member| {
+                                let (user, _) = member.jid.split_once('@')?;
+                                let label = member.name.as_deref().unwrap_or(user);
+                                if !user.is_empty()
+                                    && user.bytes().all(|b| b.is_ascii_digit())
+                                    && (query.is_empty()
+                                        || user.starts_with(&query)
+                                        || label.to_lowercase().contains(&query))
+                                {
+                                    Some((user.to_owned(), label.to_owned()))
+                                } else {
+                                    None
+                                }
+                            })
+                            .take(6)
+                            .collect()
+                    });
+                input_area.update(cx, |view, cx| view.set_mention_options(options, cx));
+            }
             InputAreaEvent::SendMessage(text) => {
                 if self.edit_draft.is_some() {
                     self.save_message_edit(text, window, cx);
@@ -4566,6 +4600,13 @@ impl Render for WhatsAppApp {
             .on_action(cx.listener(|app, _: &PageChatHistoryDown, window, cx| {
                 app.page_chat_history(true, window, cx);
             }))
+            .when(cfg!(target_os = "macos"), |element| {
+                #[cfg(target_os = "macos")]
+                let element = element.on_action(cx.listener(|app, _: &LoadMcpDraft, _, cx| {
+                    app.load_mcp_draft(cx);
+                }));
+                element
+            })
             .on_action(cx.listener(|app, _: &OpenSettings, window, cx| {
                 app.open_settings(window, cx);
             }))

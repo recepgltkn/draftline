@@ -34,6 +34,8 @@ pub fn render(
         SettingsSection::Privacy => privacy(entity.clone(), metrics, cx),
         SettingsSection::Storage => storage(app, entity, metrics, cx),
         SettingsSection::Advanced => advanced(entity, metrics, cx),
+        #[cfg(target_os = "macos")]
+        SettingsSection::Mcp => super::mcp::render(app, entity, metrics, cx).into_any_element(),
         SettingsSection::Plugins => plugins(app, entity, metrics, cx),
         // Rendered by its own module.
         SettingsSection::Appearance => div().into_any_element(),

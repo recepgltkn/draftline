@@ -143,13 +143,11 @@ pub fn format_date_divider(timestamp: &DateTime<Utc>) -> String {
         1 => crate::tr!(YesterdayText).to_string(),
         2..=6 => weekday(local.weekday(), false).to_uppercase(),
         _ => local
-            .format(
-                if crate::i18n::Language::current() == crate::i18n::Language::Portuguese {
-                    "%d/%m/%Y"
-                } else {
-                    "%d %b %Y"
-                },
-            )
+            .format(match crate::i18n::Language::current() {
+                crate::i18n::Language::Portuguese => "%d/%m/%Y",
+                crate::i18n::Language::Turkish => "%d.%m.%Y",
+                crate::i18n::Language::English => "%d %b %Y",
+            })
             .to_string()
             .to_uppercase(),
     }

@@ -205,6 +205,20 @@ impl StateHub {
         self.state.forget_account();
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn linked_identity(&self) -> Option<String> {
+        self.state.linked_identity()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn mcp_scope(
+        &self,
+        identity: &str,
+        chat: &str,
+    ) -> Option<(usize, ConnectionState, Option<ChatSummary>)> {
+        self.state.mcp_scope(identity, chat)
+    }
+
     /// Which account the hub is holding, for a task that has to outlive its
     /// own answer. See [`Self::forget_account`].
     pub fn account_generation(&self) -> usize {

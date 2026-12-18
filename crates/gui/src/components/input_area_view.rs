@@ -29,6 +29,7 @@ pub(crate) use composer_picker::{PickerItem, PickerRequest, PickerTab};
 pub enum InputAreaEvent {
     /// User wants to send the current message
     SendMessage(String),
+    MentionQuery(String),
     LoadPickerMedia(PickerTab),
     SendPickerMedia(PickerRequest),
     /// User picked an attachment category from the composer menu.
@@ -127,6 +128,7 @@ pub struct InputAreaView {
     /// The field itself. A textarea rather than a single line: a message is
     /// not always one, and the design asks it to grow with what is typed.
     input: Entity<TextareaState>,
+    mention_options: Vec<(String, String)>,
     emoji_picker: Entity<EmojiPicker>,
     emoji_open: bool,
     language: crate::i18n::Language,
@@ -205,6 +207,7 @@ impl InputAreaView {
 
         Self {
             input,
+            mention_options: Vec::new(),
             emoji_picker,
             emoji_open: false,
             language: crate::i18n::Language::current(),
@@ -244,9 +247,66 @@ impl InputAreaView {
             }
             InputEvent::Change => {
                 // Handle typing indicator - minimal work, no notify
+                if !self.editing {
+                    if let Some(query) = self.mention_query(cx) {
+                        cx.emit(InputAreaEvent::MentionQuery(query));
+                    } else if !self.mention_options.is_empty() {
+                        self.mention_options.clear();
+                        cx.notify();
+                    }
+                }
                 self.on_keystroke(cx);
             }
             _ => {}
+        }
+    }
+
+    fn mention_query(&self, cx: &App) -> Option<String> {
+        let rope = self.input.read(cx).text();
+        let mut chars = rope.chars_at(rope.len());
+        let mut count = 0;
+        while let Some(ch) = chars.prev() {
+            if ch == '@' {
+                if chars
+                    .prev()
+                    .is_some_and(|before| !before.is_whitespace() && before != '(')
+                {
+                    return None;
+                }
+                let mut tail = rope.chars_at(rope.len());
+                let reversed: Vec<_> = (0..count).filter_map(|_| tail.prev()).collect();
+                return Some(reversed.into_iter().rev().collect());
+            }
+            if !(ch.is_alphanumeric() || ch == '_') || count == 48 {
+                return None;
+            }
+            count += 1;
+        }
+        None
+    }
+
+    pub(crate) fn set_mention_options(
+        &mut self,
+        options: Vec<(String, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.mention_options != options {
+            self.mention_options = options;
+            cx.notify();
+        }
+    }
+
+    fn insert_mention(&mut self, user: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.mention_query(cx).is_none() {
+            return;
+        }
+        let mut text = self.input.read(cx).text().to_string();
+        if let Some(at) = text.rfind('@') {
+            text.truncate(at + 1);
+            text.push_str(user);
+            text.push(' ');
+            self.swap_text(&text, window, cx);
+            self.focus_handle(cx).focus(window, cx);
         }
     }
 
@@ -325,6 +385,11 @@ impl InputAreaView {
         self.input.read(cx).focus_handle(cx)
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn is_empty_for_mcp(&self, cx: &App) -> bool {
+        self.input.read(cx).text().len() == 0
+    }
+
     pub fn reset_typing(&mut self) {
         self.typing_state = TypingState::Idle;
         self.typing_monitor_task = None;
@@ -340,6 +405,7 @@ impl InputAreaView {
         cx: &mut Context<Self>,
     ) -> String {
         self.close_picker();
+        self.mention_options.clear();
         let old = self.input.read(cx).text().to_string();
         self.input.update(cx, |state, cx| {
             state.set_value(crate::emoji::content(new_text), window, cx);
@@ -493,7 +559,7 @@ impl Render for InputAreaView {
             .justify_center()
             .py(metrics.space_sm())
             .px(metrics.space_xl())
-            .bg(cx.theme().background)
+            .bg(cx.theme().sidebar)
             .border_t_1()
             .border_color(cx.theme().border)
             .children(self.editing.then(|| {
@@ -522,6 +588,23 @@ impl Render for InputAreaView {
                     .clone()
                     .filter(|_| !self.editing)
                     .map(|reply| render_reply_bar(reply, entity.clone(), metrics, cx)),
+            )
+            .children(
+                (!self.editing && !is_recording && !self.mention_options.is_empty()).then(|| {
+                    div().flex().flex_wrap().gap(metrics.space_sm()).children(
+                        self.mention_options.iter().map(|(user, label)| {
+                            let id = user.clone();
+                            let entity = entity.clone();
+                            Button::new(gpui::SharedString::from(format!("mention-{user}")))
+                                .label(gpui::SharedString::from(label.clone()))
+                                .on_click(move |_, window, cx| {
+                                    entity.update(cx, |view, cx| {
+                                        view.insert_mention(&id, window, cx)
+                                    });
+                                })
+                        }),
+                    )
+                }),
             )
             .child(if is_recording {
                 self.render_recording(control, metrics, cx)

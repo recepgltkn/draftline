@@ -239,6 +239,23 @@ pub fn render_message_bubble(
                         }),
                 )
         })
+        .when(
+            props.selecting.is_none() && !message.revoked && !failed,
+            |el| {
+                let reply = entity.clone();
+                let reply_id = message_id.clone();
+                let reply_chat = props.chat_jid.clone();
+                el.on_click(move |event, window, cx| {
+                    if event.click_count() == 2 {
+                        reply.update(cx, |app, cx| {
+                            if app.selected_chat_jid().as_deref() == Some(reply_chat.as_str()) {
+                                app.begin_reply(&reply_id, window, cx);
+                            }
+                        });
+                    }
+                })
+            },
+        )
         // The action bar sits outside the bubble on the side the reader's eye
         // is not already on, so it never covers the message it acts upon.
         .when(is_from_me, |el| {

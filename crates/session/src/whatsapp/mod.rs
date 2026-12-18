@@ -2684,6 +2684,8 @@ impl WhatsAppClient {
         let jid_str = jid_str.to_string();
         let content = content.to_string();
 
+        let roster = (jid_str.ends_with("@g.us") && mention_tokens(&content).next().is_some())
+            .then(|| self.cached_group_roster(jid_str.clone()));
         self.exec.spawn(async move {
             let jid: Jid = match jid_str.parse() {
                 Ok(j) => j,
@@ -2706,28 +2708,33 @@ impl WhatsAppClient {
                 // A reply is the same send with a quote attached, which the
                 // wire carries as an extended text message: a bare
                 // `conversation` has nowhere to put the context.
-                let message = match &quoted {
-                    Some(quoted) => {
-                        let mut constructed: wa::Message = Default::default();
-                        constructed.extended_text_message =
-                            whatsapp_rust::protobuf::MessageField::some({
-                                let mut constructed: wa::message::ExtendedTextMessage =
-                                    Default::default();
-                                constructed.text = Some(content.clone());
-                                constructed.context_info =
-                                    whatsapp_rust::protobuf::MessageField::some(quote_context(
-                                        quoted,
-                                    ));
-                                constructed
-                            });
-                        constructed
+                let mut mentioned = Vec::new();
+                if let Some(roster) = roster
+                    && let Ok(Ok(roster)) = roster.await
+                {
+                    for user in mention_tokens(&content).take(64) {
+                        if let Some(member) = roster.members.iter().find(|member| {
+                            !member.is_self
+                                && member.jid.split_once('@').is_some_and(|(id, _)| id == user)
+                        }) && !mentioned.contains(&member.jid)
+                        {
+                            mentioned.push(member.jid.clone());
+                        }
                     }
-                    None => {
-                        let mut constructed: wa::Message = Default::default();
-                        constructed.conversation = Some(content.clone());
-                        constructed
-                    }
-                };
+                }
+                let mut message: wa::Message = Default::default();
+                if quoted.is_some() || !mentioned.is_empty() {
+                    let mut context = quoted.as_ref().map(quote_context).unwrap_or_default();
+                    context.mentioned_jid = mentioned;
+                    message.extended_text_message = whatsapp_rust::protobuf::MessageField::some({
+                        let mut text: wa::message::ExtendedTextMessage = Default::default();
+                        text.text = Some(content.clone());
+                        text.context_info = whatsapp_rust::protobuf::MessageField::some(context);
+                        text
+                    });
+                } else {
+                    message.conversation = Some(content.clone());
+                }
 
                 // Record BEFORE sending: the server ack event fires during
                 // send_message, so a row recorded after it would stay
@@ -3556,5 +3563,39 @@ mod outgoing_admission_tests {
         store.close().await.unwrap();
         let stopped = record_outgoing(&store, &chat, "STOPPED", &message, &names).unwrap_err();
         assert!(stopped.contains("writer stopped"), "{stopped}");
+    }
+}
+
+/// Numeric WhatsApp mention tokens. A word or email containing @ stays text.
+fn mention_tokens(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices('@').filter_map(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        if before.is_some_and(|c| !c.is_whitespace() && c != '(') {
+            return None;
+        }
+        let suffix = &text[at + 1..];
+        let len = suffix.bytes().take_while(u8::is_ascii_digit).count();
+        if len == 0
+            || suffix[len..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '@')
+        {
+            return None;
+        }
+        Some(&suffix[..len])
+    })
+}
+
+#[cfg(test)]
+mod mention_token_tests {
+    use super::mention_tokens;
+
+    #[test]
+    fn only_standalone_whatsapp_user_tokens_are_recognized() {
+        assert_eq!(
+            mention_tokens("Selam @123, (@456) a@789 @012x @345@678").collect::<Vec<_>>(),
+            ["123", "456"]
+        );
     }
 }
