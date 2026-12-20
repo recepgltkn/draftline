@@ -788,6 +788,10 @@ enum SupervisorCommand {
         runtime: Arc<AccountRuntime>,
         command_rx: mpsc::Receiver<SessionCommand>,
     },
+    Activate {
+        account: Option<AccountId>,
+        reply: tokio::sync::oneshot::Sender<Result<AccountId>>,
+    },
     /// A backoff timer fired. Carries the generation it was armed under, so it
     /// is a no-op when a reset, removal or newer timer has overtaken it.
     RestartDue { id: AccountId, generation: u64 },
@@ -914,6 +918,107 @@ impl AccountSupervisor {
             anyhow::bail!("the daemon is shutting down; try again once it has restarted");
         }
         let id = self.stores.create_account().await?;
+        self.spawn(id).await;
+        Ok(id)
+    }
+
+    pub async fn local_accounts(&self) -> Result<Vec<oxidezap_ipc::LocalAccount>> {
+        Ok(self
+            .stores
+            .accounts()
+            .await?
+            .into_iter()
+            .map(|row| oxidezap_ipc::LocalAccount {
+                id: row.id,
+                name: row.push_name,
+                jid: row.jid,
+            })
+            .collect())
+    }
+
+    /// Select an existing account, or allocate a new slot for QR pairing.
+    pub async fn activate(&self, account: Option<AccountId>) -> Result<AccountId> {
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        self.commands
+            .send(SupervisorCommand::Activate { account, reply })
+            .map_err(|_| anyhow::anyhow!("daemon is shutting down"))?;
+        answer.await?
+    }
+
+    async fn activate_account(
+        self: &Arc<Self>,
+        tasks: &mut tokio::task::JoinSet<AccountRun>,
+        requested: Option<AccountId>,
+    ) -> Result<AccountId> {
+        anyhow::ensure!(
+            !self.shutting_down.load(Ordering::SeqCst),
+            "daemon is shutting down"
+        );
+        if let Some(id) = requested {
+            anyhow::ensure!(
+                self.stores.accounts().await?.iter().any(|row| row.id == id)
+                    && !self.registry.has_retirement(id),
+                "account is unavailable"
+            );
+        }
+        let candidates: Vec<_> = self
+            .registry
+            .runtimes()
+            .into_iter()
+            .filter(|runtime| Some(runtime.id()) != requested)
+            .collect();
+        if candidates.is_empty()
+            && let Some(id) = requested
+            && self.registry.get(id).is_some()
+        {
+            return Ok(id);
+        }
+
+        let mut reserved: Vec<RuntimeLifecycle> = Vec::new();
+        for runtime in &candidates {
+            let lifecycle = runtime.lifecycle();
+            if !lifecycle.start_retirement() {
+                for lifecycle in reserved {
+                    lifecycle.cancel_retirement_reservation();
+                }
+                anyhow::bail!("account is busy; retry when the operation finishes");
+            }
+            reserved.push(lifecycle);
+        }
+        for runtime in &candidates {
+            self.bump_generation(runtime.id());
+            runtime.lifecycle().request_retirement_stop();
+        }
+
+        // The reaper owns both this transition and the tasks being drained.
+        // An exited runtime cannot restart itself while the selection changes.
+        while candidates
+            .iter()
+            .any(|runtime| self.active_runs.borrow().contains(&runtime.id()))
+        {
+            match tokio::time::timeout(std::time::Duration::from_secs(20), tasks.join_next()).await
+            {
+                Ok(Some(Ok(run))) => self.handle_exit(run).await,
+                Ok(Some(Err(error))) => self.handle_join_error(error),
+                _ => anyhow::bail!("previous account did not stop"),
+            }
+        }
+        for runtime in candidates {
+            anyhow::ensure!(
+                !self
+                    .failed_runs
+                    .read()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .contains(&runtime.id()),
+                "previous account could not close safely"
+            );
+            self.registry.remove(runtime.id());
+        }
+
+        let id = match requested {
+            Some(id) => id,
+            None => self.stores.create_account().await?,
+        };
         self.spawn(id).await;
         Ok(id)
     }
@@ -1507,6 +1612,13 @@ impl AccountSupervisor {
                 runtime,
                 command_rx,
             } => {
+                if !self
+                    .registry
+                    .get(runtime.id())
+                    .is_some_and(|current| Arc::ptr_eq(&current, &runtime))
+                {
+                    return;
+                }
                 self.active_runs.send_modify(|active| {
                     active.insert(runtime.id());
                 });
@@ -1520,6 +1632,9 @@ impl AccountSupervisor {
                     .write()
                     .unwrap_or_else(|error| error.into_inner())
                     .insert(task.id(), id);
+            }
+            SupervisorCommand::Activate { account, reply } => {
+                let _ = reply.send(self.activate_account(tasks, account).await);
             }
             SupervisorCommand::RestartDue { id, generation } => {
                 self.restart_due(id, generation).await;

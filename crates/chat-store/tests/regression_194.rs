@@ -290,7 +290,7 @@ async fn known_pn_lid_alias_targets_edits_and_group_revokes() {
         .unwrap()
         .unwrap();
     assert!(revoked.revoked);
-    assert!(revoked.text.is_none());
+    assert_eq!(revoked.text.as_deref(), Some("alias edited"));
 }
 
 #[tokio::test]

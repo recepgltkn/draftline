@@ -47,14 +47,35 @@ impl WhatsAppApp {
         cx.notify();
     }
 
+    pub(super) fn open_mcp_draft(
+        &mut self,
+        chat: String,
+        id: u64,
+        revision: u64,
+        cx: &mut Context<Self>,
+    ) {
+        if self.chat_named(&chat).is_none() {
+            return;
+        }
+        self.fetch_mcp_draft(chat, Some((id, revision)), cx);
+    }
+
     pub(super) fn load_mcp_draft(&mut self, cx: &mut Context<Self>) {
+        if let Some(chat) = self.visible_chat.clone() {
+            self.fetch_mcp_draft(chat, None, cx);
+        }
+    }
+
+    fn fetch_mcp_draft(
+        &mut self,
+        chat: String,
+        automatic: Option<(u64, u64)>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(client) = self.client.as_ref() else {
             return;
         };
         let Some(account_jid) = self.account_jid.clone() else {
-            return;
-        };
-        let Some(chat) = self.visible_chat.clone() else {
             return;
         };
         let Some(window) = self.modal_window else {
@@ -62,6 +83,7 @@ impl WhatsAppApp {
         };
         let account_id = client.account();
         let epoch = self.incoming_file_epoch;
+        let selected_chat = self.selected_chat.clone();
         let request = Request::LoadOfferedDraft {
             account_id: account_id.get(),
             account_jid: account_jid.clone(),
@@ -72,11 +94,10 @@ impl WhatsAppApp {
             let result = read.await;
             let _ = window.update(cx, |_, window, cx| {
                 let _ = entity.update(cx, |app, cx| {
-                    if app.incoming_file_epoch != epoch
+                    if app.selected_chat != selected_chat
+                        || app.incoming_file_epoch != epoch
                         || app.client.as_ref().map(|client| client.account()) != Some(account_id)
                         || app.account_jid() != Some(account_jid.as_str())
-                        || app.visible_chat.as_deref() != Some(chat.as_str())
-                        || app.selected_chat.as_deref() != Some(chat.as_str())
                     {
                         return;
                     }
@@ -86,8 +107,43 @@ impl WhatsAppApp {
                         }
                         _ => None,
                     };
-                    let Some(draft) = draft.filter(|draft| draft.chat == chat) else {
-                        app.notify_user(crate::tr!(NoMcpDraftReady), Tone::Problem, cx);
+                    let Some(draft) = draft.filter(|draft| {
+                        draft.chat == chat
+                            && automatic.is_none_or(|version| version == (draft.id, draft.revision))
+                    }) else {
+                        if automatic.is_none() {
+                            app.notify_user(crate::tr!(NoMcpDraftReady), Tone::Problem, cx);
+                        }
+                        return;
+                    };
+                    if automatic.is_some() && app.selected_chat.as_deref() != Some(chat.as_str()) {
+                        if app.drafts.get(&chat).is_some_and(|text| !text.is_empty())
+                            || app.edit_draft.is_some()
+                            || app.reply_to.is_some()
+                            || app.incoming_files_busy()
+                        {
+                            app.notify_user(crate::tr!(McpComposerBusy), Tone::Problem, cx);
+                            return;
+                        }
+                        if let Some(message_id) = draft.reply_to.as_deref()
+                            && !app.find_chat(&chat).is_some_and(|target| {
+                                target
+                                    .messages
+                                    .iter()
+                                    .any(|message| message.id == message_id)
+                            })
+                        {
+                            app.notify_user(crate::tr!(McpQuoteMissing), Tone::Problem, cx);
+                            return;
+                        }
+                        app.select_chat(chat.clone(), super::ChatOpen::Restore, window, cx);
+                        app.navigate_to_chat();
+                        app.ensure_input_area(window, cx);
+                    }
+                    if app.selected_chat.as_deref() != Some(chat.as_str())
+                        || (automatic.is_none()
+                            && app.visible_chat.as_deref() != Some(chat.as_str()))
+                    {
                         return;
                     };
                     let Some(composer) = app.input_area.as_ref() else {
@@ -120,6 +176,15 @@ impl WhatsAppApp {
                         view.swap_text(&draft.text, window, cx);
                     });
                     app.focus_composer(window, cx);
+                    let applied = Request::DraftApplied {
+                        id: draft.id,
+                        revision: draft.revision,
+                        chat,
+                    };
+                    cx.background_spawn(async move {
+                        let _ = oxidezap_ipc::exchange_mcp(applied);
+                    })
+                    .detach();
                 });
             });
         })

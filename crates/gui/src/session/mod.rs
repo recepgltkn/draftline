@@ -179,6 +179,11 @@ pub enum FromDaemon {
     /// that conversation, with `text` as a composer draft. Never a send —
     /// the link proposes, the person disposes.
     OpenChat { phone: String, text: Option<String> },
+    McpDraftOffered {
+        chat: String,
+        id: u64,
+        revision: u64,
+    },
     /// Somebody asked for the front end to go away — the tray's Hide, or
     /// its icon clicked while this window is up.
     HideWindow,
@@ -342,6 +347,7 @@ enum Awaiting {
     /// choose between an empty conversation and a notice.
     ContactCheck(oneshot::Sender<Result<CheckedNumber, Failure>>),
     Account(oneshot::Sender<Result<oxidezap_core::AccountId, String>>),
+    LocalAccounts(oneshot::Sender<Result<Vec<oxidezap_ipc::LocalAccount>, String>>),
     /// A message mutation whose result must reach the action that opened it.
     Mutation(oneshot::Sender<Result<(), Failure>>),
     /// A mutation whose payload was staged through the media cache: a photo
@@ -424,6 +430,7 @@ impl Awaiting {
     fn is_abandoned(&self) -> bool {
         match self {
             Self::Account(tx) => tx.is_closed(),
+            Self::LocalAccounts(tx) => tx.is_closed(),
             Self::Mutation(tx) => tx.is_closed(),
             Self::StagedMutation { tx, .. } => tx.is_closed(),
             Self::SyncedStickers(tx) => tx.is_closed(),
@@ -462,6 +469,9 @@ impl Awaiting {
     fn failed(self, failure: &Failure, events: Option<&ReaderSink>) {
         let detail = failure.detail.as_str();
         match self {
+            Self::LocalAccounts(tx) => {
+                let _ = tx.send(Err(detail.to_owned()));
+            }
             Self::Account(tx) => {
                 let _ = tx.send(Err(detail.to_string()));
             }
@@ -1969,6 +1979,33 @@ impl SessionHandle {
     pub fn forget_session(&self) {
         self.conn.media.clear_cached();
         self.tell(ClientRequest::ForgetSession);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn local_accounts(
+        &self,
+    ) -> oneshot::Receiver<Result<Vec<oxidezap_ipc::LocalAccount>, String>> {
+        let (tx, rx) = oneshot::channel();
+        self.ask(
+            ClientRequest::ListLocalAccounts,
+            Awaiting::LocalAccounts(tx),
+        );
+        rx
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn activate_account(
+        &self,
+        account: Option<oxidezap_core::AccountId>,
+    ) -> oneshot::Receiver<Result<oxidezap_core::AccountId, String>> {
+        let (tx, rx) = oneshot::channel();
+        self.ask(
+            account.map_or(ClientRequest::CreateAccount, |account| {
+                ClientRequest::ActivateAccount { account }
+            }),
+            Awaiting::Account(tx),
+        );
+        rx
     }
 
     pub fn relink_account(

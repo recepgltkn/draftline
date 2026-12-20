@@ -51,6 +51,29 @@ impl Bridge {
     /// session and returns.
     pub(super) async fn execute(&mut self, client: &WhatsAppClient, command: SessionCommand) {
         let SessionCommand { action, reply } = command;
+        #[cfg(target_os = "macos")]
+        let action = match action {
+            Action::SendMcpText {
+                identity,
+                epoch,
+                request,
+            } => {
+                let enabled = oxidezap_ipc::mcp::enabled_account().is_some_and(|account| {
+                    account.id == self.hub.account_id().get() && account.identity == identity
+                });
+                if !enabled
+                    || !self
+                        .hub
+                        .mcp_scope(&identity, &request.jid)
+                        .is_some_and(|(current, _, chat)| current == epoch && chat.is_some())
+                {
+                    let _ = reply.send(CommandOutcome::Refused("MCP account changed".into()));
+                    return;
+                }
+                Action::SendText(request)
+            }
+            action => action,
+        };
         let ended_pairing = self.hub.is_logged_out()
             && matches!(
                 &action,
@@ -103,6 +126,35 @@ impl Bridge {
         reply: tokio::sync::oneshot::Sender<CommandOutcome>,
     ) -> Option<(Action, tokio::sync::oneshot::Sender<CommandOutcome>)> {
         match action {
+            Action::OpenMcpImage {
+                chat,
+                message_id,
+                mut image,
+            } => {
+                let Some(permit) = self.permit() else {
+                    let _ = image.send(Err("image_busy"));
+                    let _ = reply.send(too_busy());
+                    return None;
+                };
+                if !image.is_closed() {
+                    let task = client.open_image_by_id(
+                        chat,
+                        message_id,
+                        oxidezap_ipc::mcp::MAX_IMAGE_BYTES as u64,
+                    );
+                    oxidezap_session::spawn(async move {
+                        let _permit = permit;
+                        tokio::select! {
+                            result = task => {
+                                let _ = image.send(result.unwrap_or(Err("account_unavailable")));
+                            }
+                            () = image.closed() => {}
+                        }
+                    });
+                }
+                let _ = reply.send(CommandOutcome::Accepted);
+                None
+            }
             Action::MarkAudioPlayed(request) => {
                 let Some(permit) = self.permit() else {
                     let _ = reply.send(too_busy());
@@ -1640,6 +1692,7 @@ impl Bridge {
 
         match action {
             Action::Wire { .. }
+            | Action::OpenMcpImage { .. }
             | Action::EditMessage { .. }
             | Action::RevokeMessage { .. }
             | Action::ForwardMessages { .. }
@@ -1651,6 +1704,8 @@ impl Bridge {
             | Action::ReuseComposerMedia { .. } => {
                 unreachable!("addressed actions are handled in begin_slow")
             }
+            #[cfg(target_os = "macos")]
+            Action::SendMcpText { .. } => unreachable!("MCP sends are authorized before dispatch"),
             Action::SendText(oxidezap_ipc::SendText {
                 jid,
                 text,

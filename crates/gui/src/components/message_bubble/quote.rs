@@ -17,6 +17,7 @@ use crate::theme::{ActiveProductTheme as _, Metrics};
 pub fn render_quote(
     quoted: &QuotedMessage,
     sender_is_self: bool,
+    avatar: Option<crate::components::Avatar>,
     entity: Entity<WhatsAppApp>,
     metrics: Metrics,
     cx: &App,
@@ -54,6 +55,7 @@ pub fn render_quote(
                 .rounded_full()
                 .bg(hue),
         )
+        .children(avatar)
         .child(
             parts::detail_stack()
                 .gap(metrics.space_xxs())

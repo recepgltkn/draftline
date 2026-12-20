@@ -256,6 +256,7 @@ impl WhatsAppApp {
 
     /// Open Settings over the conversation view.
     pub fn open_settings(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.close_reaction_picker(cx);
         // Only over a window that has one. Settings is drawn in place of the
         // conversation view and nowhere else, so opening it from the pairing
         // or error screen used to set a state nothing drew — invisible until
@@ -338,6 +339,9 @@ impl WhatsAppApp {
     /// Ordered from the top down. A call card is above Settings, and a reply
     /// being composed is below both because it lives inside the composer.
     pub fn close_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close_reaction_picker(cx) {
+            return;
+        }
         // The waiting strip is the topmost thing on screen when it is up, so
         // Escape refuses that caller and leaves the call underneath alone.
         if self.call_state(cx).waiting().is_some() {
@@ -375,20 +379,30 @@ impl WhatsAppApp {
         if self.cancel_message_edit(window, cx) {
             return;
         }
-        let composer_focused = self
-            .input_area
-            .as_ref()
-            .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window));
-        if self.keyboard_owner == Some(KeyboardOwner::Composer) || composer_focused {
+        if let Some(chat) = self.selected_chat.take() {
+            if let Some(input) = self.input_area.as_ref() {
+                let draft = input.update(cx, |view, cx| {
+                    view.reset_typing();
+                    view.swap_text("", window, cx)
+                });
+                if !draft.trim().is_empty() {
+                    self.drafts.insert(chat.clone(), draft);
+                }
+            }
+            if self.composing_chat.take().as_deref() == Some(chat.as_str())
+                && let Some(client) = self.client.as_ref()
+            {
+                client.send_paused(&chat);
+            }
+            self.destination_selections.remove(&self.destination.id());
+            self.cancel_reply(cx);
+            clear_window_message_selection(window, cx);
+            self.invalidate_chat_cache();
             self.keyboard_intent = ChatOpen::ToPreview;
             self.keyboard_owner = Some(KeyboardOwner::Root);
             window.focus(&self.root_focus, cx);
-            cx.notify();
-            return;
-        }
-        // Nothing was open. On mobile the way "out" of a conversation is back
-        // to the list, which is the same gesture.
-        if self.mobile_panel.is_chat() {
+            self.navigate_back(cx);
+        } else if self.mobile_panel.is_chat() {
             self.navigate_back(cx);
         }
     }

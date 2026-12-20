@@ -248,7 +248,12 @@ pub(crate) fn merge_rows(
             dsl::rendition_parent_id.eq(rows.iter().find_map(|r| r.rendition_parent_id.as_deref())),
             dsl::kind.eq(content.map_or(survivor.kind.as_str(), |row| row.kind.as_str())),
             dsl::text_content.eq(if tombstone {
-                None
+                // Keep only text that was already retained by a revoke.
+                // An older, live alias must not refill a purged tombstone.
+                rows.iter()
+                    .filter(|row| row.revoked)
+                    .find_map(|row| row.text_content.as_deref())
+                    .filter(|_| !from_me && !rows.iter().any(|row| row.local_revoke_placeholder))
             } else {
                 content.and_then(|row| row.text_content.as_deref())
             }),

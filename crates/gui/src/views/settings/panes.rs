@@ -374,6 +374,68 @@ fn pending(text: &'static str, metrics: Metrics, cx: &App) -> impl IntoElement +
         )
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn account_choices(
+    app: &WhatsAppApp,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+    cx: &App,
+) -> AnyElement {
+    let (accounts, active, busy) = app.local_accounts();
+    let add = entity.clone();
+    div()
+        .flex()
+        .flex_col()
+        .gap(metrics.space_sm())
+        .child(label(crate::tr!(Accounts), metrics, cx))
+        .children(accounts.iter().map(|account| {
+            let id = account.id;
+            let selected = id == active;
+            let entity = entity.clone();
+            let number = account
+                .jid
+                .as_deref()
+                .and_then(|jid| jid.split_once('@').map(|(number, _)| number));
+            let title = match (account.name.trim(), number) {
+                ("", Some(number)) => number.to_owned(),
+                ("", None) => format!("{} {}", crate::tr!(Account), id.get()),
+                (name, Some(number)) => format!("{name} · {number}"),
+                (name, None) => name.to_owned(),
+            };
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(metrics.space_md())
+                .child(div().child(title))
+                .child(
+                    Button::new(SharedString::from(format!("account-{}", id.get())))
+                        .outline()
+                        .label(if selected {
+                            crate::tr!(ActiveAccount)
+                        } else {
+                            crate::tr!(SwitchAccount)
+                        })
+                        .disabled(selected || busy)
+                        .on_click(move |_, window, cx| {
+                            entity.update(cx, |app, cx| {
+                                app.activate_local_account(Some(id), window, cx)
+                            });
+                        }),
+                )
+        }))
+        .child(
+            Button::new("add-account")
+                .outline()
+                .label(crate::tr!(AddAccount))
+                .disabled(busy)
+                .on_click(move |_, window, cx| {
+                    add.update(cx, |app, cx| app.activate_local_account(None, window, cx));
+                }),
+        )
+        .into_any_element()
+}
+
 fn account(
     app: &WhatsAppApp,
     entity: Entity<WhatsAppApp>,
@@ -412,6 +474,16 @@ fn account(
             .flex_col()
             .gap(metrics.space_lg())
             .child(card(lines, metrics, cx))
+            .children({
+                #[cfg(target_os = "macos")]
+                {
+                    Some(account_choices(app, entity.clone(), metrics, cx))
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    None::<AnyElement>
+                }
+            })
             .when(app.has_retained_history(), |this| {
                 this.child(
                     Button::new("account-retained-history")

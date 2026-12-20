@@ -292,6 +292,13 @@ pub struct AccountsSnapshot {
     pub accounts: Vec<AccountOverview>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalAccount {
+    pub id: oxidezap_core::AccountId,
+    pub name: String,
+    pub jid: Option<String>,
+}
+
 impl StateSnapshot {
     /// How many unread *messages* there are across every chat.
     ///
@@ -400,6 +407,10 @@ pub enum DaemonMessage {
     Accounts {
         id: RequestId,
         snapshot: AccountsSnapshot,
+    },
+    LocalAccounts {
+        id: RequestId,
+        accounts: Vec<LocalAccount>,
     },
     /// The id [`ClientRequest::CreateAccount`] allocated, and the account it
     /// named is already registered and running — an [`ClientScope::Account`]
@@ -581,6 +592,12 @@ pub enum DaemonMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
+    /// Ask the native window to load the offered MCP draft for this chat.
+    McpDraftOffered {
+        chat: String,
+        id: u64,
+        revision: u64,
+    },
     /// Whether a phone number is on WhatsApp, answering
     /// [`ClientRequest::CheckContact`].
     ///
@@ -678,6 +695,8 @@ impl ClientRequest {
         matches!(
             self,
             Self::ListAccounts
+                | Self::ListLocalAccounts
+                | Self::ActivateAccount { .. }
                 | Self::CreateAccount
                 | Self::RelinkAccount { .. }
                 | Self::ResetAccount { .. }
@@ -1032,6 +1051,10 @@ pub enum ClientRequest {
     },
     /// Ask for the current account set on a control connection.
     ListAccounts,
+    ListLocalAccounts,
+    ActivateAccount {
+        account: oxidezap_core::AccountId,
+    },
     /// Allocate a new, unpaired account slot and start its runtime.
     ///
     /// Answered by [`DaemonMessage::AccountCreated`], naming the id the

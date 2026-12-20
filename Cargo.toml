@@ -121,6 +121,8 @@ phonenumber = { path = "vendor/phonenumber" }
 gpui-fast-web = { path = "vendor/gpui-fast-web" }
 # Preserve the requested Media Foundation frame-rate ratio.
 nokhwa-bindings-windows = { path = "vendor/nokhwa-bindings-windows" }
+# AVFoundation reports and delivers native 8-bit NV12 with padded planes.
+nokhwa-bindings-macos = { path = "vendor/nokhwa-bindings-macos" }
 
 [profile.dev]
 # Dependencies carry no debug information. Nobody here steps into diesel, and

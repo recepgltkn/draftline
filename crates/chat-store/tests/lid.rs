@@ -1038,7 +1038,7 @@ async fn merge_folds_src_side_edit_and_revoke() {
         .unwrap()
         .unwrap();
     assert!(revoked.revoked);
-    assert!(revoked.text.is_none());
+    assert_eq!(revoked.text.as_deref(), Some("apaga"));
 }
 
 /// Competing edits on both copies of the same message: the strictly newer

@@ -66,7 +66,7 @@ pub(super) fn render(
                                         )
                                     {
                                         cx.write_to_clipboard(ClipboardItem::new_string(format!(
-                                            "[mcp_servers.draftline]\ncommand = {command}\n"
+                                            "[mcp_servers.draftline-mcp]\ncommand = {command}\n\n[mcp_servers.draftline-mcp.env]\nDRAFTLINE_MCP_CLIENT = \"codex\"\n"
                                         )));
                                     }
                                 }),

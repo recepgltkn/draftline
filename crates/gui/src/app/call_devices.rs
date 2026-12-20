@@ -407,11 +407,17 @@ impl WhatsAppApp {
                 _ => Some(crate::tr!(CameraPreviewDidNotStart).into()),
             };
             let decoder = Arc::new(std::sync::Mutex::new(PreviewDecoder::default()));
+            let first_frame_deadline = wacore::time::Instant::now() + Duration::from_secs(6);
+            let mut received_image = false;
             while failure.is_none() {
                 let active = settings.read_with(cx, |s, _| {
                     s.epoch() == epoch && s.devices.admission.accepts(id)
                 });
                 if !active {
+                    break;
+                }
+                if !received_image && wacore::time::Instant::now() >= first_frame_deadline {
+                    failure = Some(crate::tr!(CameraPreviewStoppedResponding).into());
                     break;
                 }
                 let waiting = client.call_devices(Action::PreviewFrame { preview_id: id });
@@ -439,6 +445,7 @@ impl WhatsAppApp {
                         };
                         match image {
                             Ok(image) => {
+                                received_image |= image.is_some();
                                 settings.update(cx, |s, cx| {
                                     if s.epoch() != epoch || !s.devices.admission.accepts(id) {
                                         return;
@@ -446,10 +453,10 @@ impl WhatsAppApp {
                                     s.devices.effective = mode;
                                     if let Some(image) = image {
                                         s.devices.image = Some(image);
+                                        s.devices.status =
+                                            crate::tr!(PreviewOnlyYourCameraIsNotBeingSentToAnyone)
+                                                .into();
                                     }
-                                    s.devices.status =
-                                        crate::tr!(PreviewOnlyYourCameraIsNotBeingSentToAnyone)
-                                            .into();
                                     cx.notify();
                                 });
                             }

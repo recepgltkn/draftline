@@ -1091,6 +1091,52 @@ impl WhatsAppClient {
         })
     }
 
+    /// Download a regular image without recording a read or requesting a re-upload.
+    pub fn open_image_by_id(
+        &self,
+        chat_jid: String,
+        message_id: String,
+        max_bytes: u64,
+    ) -> Task<Result<Vec<u8>, &'static str>> {
+        let session = self.session.clone();
+        self.exec.spawn(async move {
+            let chat: Jid = chat_jid.parse().map_err(|_| "chat_unavailable")?;
+            let live = session.lock().await.clone().ok_or("account_unavailable")?;
+            let stored = live
+                .chat_store
+                .message(&chat, &message_id)
+                .await
+                .map_err(|_| "history_unavailable")?
+                .ok_or("message_not_found")?;
+            if stored.revoked
+                || stored.kind != oxidezap_chat_store::MessageKind::Image
+                || !stored
+                    .message
+                    .as_deref()
+                    .is_some_and(|message| !message.is_view_once())
+            {
+                return Err("image_unavailable");
+            }
+            let downloadable = stored_to_chat_message(stored)
+                .media
+                .and_then(|media| media.downloadable)
+                .ok_or("image_unavailable")?;
+            if downloadable.file_length > max_bytes {
+                return Err("image_too_large");
+            }
+            crate::with_timeout(
+                live.client.download(
+                    &downloadable,
+                    whatsapp_rust::download::DownloadLimits::new(max_bytes + 64, max_bytes),
+                ),
+                std::time::Duration::from_secs(15),
+            )
+            .await
+            .ok_or("image_timeout")?
+            .map_err(|_| "image_download_failed")
+        })
+    }
+
     /// Download one message's media bytes.
     pub fn download_media_by_id(
         &self,

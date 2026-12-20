@@ -2311,18 +2311,13 @@ impl WhatsAppClient {
                     target_id
                 );
 
-                // Use remote_jid from key if available, otherwise use chat
-                // from info. A `remote_jid` that will not even parse names no
-                // chat, so the envelope's own does.
-                let chat = key
-                    .remote_jid
-                    .as_deref()
-                    .and_then(|jid| jid.parse::<Jid>().ok())
-                    .unwrap_or_else(|| info.source.chat.clone());
+                // The durable store routes reactions by the event envelope.
+                // The reaction key describes the target from the sender's perspective.
+                let chat = &info.source.chat;
 
                 // A reaction hangs off a row somebody already has, so it is
                 // dropped rather than guessed at, like the receipt above.
-                let Some(chat_jid) = names.chat_key(client, &chat).await else {
+                let Some(chat_jid) = names.chat_key(client, chat).await else {
                     warn!(
                         "dropping reaction on {} in {}: the PN/LID pair behind it could not be read",
                         target_id,
@@ -2651,7 +2646,9 @@ impl WhatsAppClient {
                 }
             }
         }
-        let notification_allowed = notification_allowed && already_read == Some(false);
+        // The live event and the durable chat policy already establish
+        // eligibility. A failed cursor lookup should not discard that alert.
+        let notification_allowed = notification_allowed && already_read != Some(true);
 
         let _ = ui_tx.send(UiEvent::MessageReceived {
             chat_jid,

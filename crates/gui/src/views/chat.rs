@@ -569,8 +569,14 @@ fn render_selection_bar(
     cx: &App,
 ) -> AnyElement {
     let cancel = entity.clone();
+    let copy = entity.clone();
+    let shortcut = entity.clone();
     div()
+        .key_context("MessageSelection")
         .track_focus(focus)
+        .on_action(move |_: &crate::app::CopySelectedMessages, _, cx| {
+            shortcut.update(cx, |app, cx| app.copy_selected_messages(cx));
+        })
         .flex()
         .items_center()
         .gap(metrics.space_md())
@@ -591,6 +597,15 @@ fn render_selection_bar(
             count,
             oxidezap_ipc::MAX_FORWARD_MESSAGES
         )))
+        .child(
+            Button::new("selection-copy")
+                .outline()
+                .label(crate::tr!(CopyText))
+                .disabled(count == 0)
+                .on_click(move |_, _, cx| {
+                    copy.update(cx, |app, cx| app.copy_selected_messages(cx));
+                }),
+        )
         .child(
             Button::new("selection-forward")
                 .primary()

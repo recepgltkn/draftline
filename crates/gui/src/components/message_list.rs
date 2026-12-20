@@ -298,6 +298,41 @@ fn render_row(
                 fraction: app.audio_progress(),
                 elapsed_secs: app.audio_elapsed_secs(),
             });
+            let author_avatar = (is_group
+                && !msg.is_from_me
+                && !matches!(
+                    items.get(ix + 1),
+                    Some(TimelineItem::Message {
+                        starts_run: false,
+                        ..
+                    })
+                ))
+            .then(|| {
+                let name = msg.author_label();
+                Avatar::new(msg.sender.clone(), &name, metrics.avatar_inline())
+                    .picture(app.participant_avatar_key(&msg.sender), None)
+            });
+            let quoted_sender_is_self = msg
+                .quoted
+                .as_ref()
+                .is_some_and(|quote| quote.sender == "Me" || app.is_own_number(&quote.sender));
+            let quoted_author_avatar = msg.quoted.as_ref().filter(|_| is_group).map(|quote| {
+                let jid = if quote.sender == "Me" {
+                    app.account_jid().unwrap_or(&quote.sender)
+                } else {
+                    &quote.sender
+                };
+                let name =
+                    crate::i18n::Language::current().quote_author(quote, quoted_sender_is_self);
+                Avatar::new(jid.to_owned(), name, metrics.avatar_inline())
+                    .picture(app.participant_avatar_key(jid), None)
+            });
+            let own_reaction = msg.reactions.iter().find_map(|(emoji, senders)| {
+                senders
+                    .iter()
+                    .any(|sender| app.is_own_number(sender))
+                    .then(|| emoji.clone())
+            });
             let props = BubbleProps {
                 ids: ids.clone(),
                 text: text.clone(),
@@ -308,11 +343,11 @@ fn render_row(
                 playing_message_id: app.playing_message_id().map(|s| s.to_string()),
                 is_group,
                 is_own_number,
-                quoted_sender_is_self: msg
-                    .quoted
-                    .as_ref()
-                    .is_some_and(|quote| quote.sender == "Me" || app.is_own_number(&quote.sender)),
+                quoted_sender_is_self,
+                quoted_author_avatar,
                 starts_run: *starts_run,
+                author_avatar,
+                own_reaction,
                 video_player_state: app.video_player_state(message_id),
                 video_frame: app.video_current_frame(message_id),
                 decoded_image,
@@ -321,7 +356,6 @@ fn render_row(
                 is_downloading: app.is_downloading(message_id)
                     || app.is_document_downloading(message_id),
                 saved_document_path: app.saved_document_path(message_id),
-                reaction_picker_open: app.reaction_picker_for() == Some(message_id.as_str()),
                 selecting: app
                     .selection_in(chat_jid)
                     .filter(|_| WhatsAppApp::can_forward(msg))

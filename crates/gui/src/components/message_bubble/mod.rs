@@ -33,7 +33,8 @@ use media::{MediaProps, render_media_content};
 pub(crate) use media::{decode_sticker, sticker_payload_is_valid};
 use poll::render_poll;
 use quote::render_quote;
-use reactions::{render_hover_actions, render_reaction_picker, render_reactions};
+pub(crate) use reactions::render_reaction_picker;
+use reactions::{reaction_button, render_hover_actions, render_reactions};
 
 use crate::app::{
     BubbleIds, CopyMessage, DeleteSentMessage, EditMessage, ForwardMessage, OpenMessageLink,
@@ -73,9 +74,12 @@ pub struct BubbleProps {
     pub is_own_number: bool,
     /// Resolved while the list holds the app, so rendering never re-enters it.
     pub quoted_sender_is_self: bool,
+    pub quoted_author_avatar: Option<crate::components::Avatar>,
     /// First message of a run by this author, which is what earns the sender
     /// name and the wider gap above.
     pub starts_run: bool,
+    pub author_avatar: Option<crate::components::Avatar>,
+    pub own_reaction: Option<String>,
     pub video_player_state: Option<VideoPlayerState>,
     pub video_frame: Option<Arc<RenderImage>>,
     pub decoded_image: Option<RetainedImage>,
@@ -91,10 +95,6 @@ pub struct BubbleProps {
     pub is_downloading: bool,
     /// Exact native file produced by this message's download, if still known.
     pub saved_document_path: Option<std::path::PathBuf>,
-    /// Whether the quick-react strip is open under this bubble. Travels
-    /// with the row for the reason the ids do: reading the app here would
-    /// re-enter the entity the virtual list already leased to build it.
-    pub reaction_picker_open: bool,
     /// Whether its downloaded audio is being decoded or retimed for playback.
     pub is_preparing: bool,
     /// `None` outside selection; while selecting, whether this one is ticked.
@@ -179,6 +179,7 @@ pub fn render_message_bubble(
         .business
         .as_ref()
         .map_or_else(|| message.content.clone(), |business| business.summary());
+    let menu_entity = entity.clone();
     let menu_failed = can_retry;
     let menu_jid = props.chat_jid.clone();
     let now_ms = wacore::time::now_millis();
@@ -256,6 +257,25 @@ pub fn render_message_bubble(
                 })
             },
         )
+        .when(
+            is_from_me && props.selecting.is_none() && !message.revoked && !failed,
+            |el| {
+                el.child(reaction_button(
+                    &ids,
+                    message_id.clone(),
+                    entity.clone(),
+                    metrics,
+                ))
+            },
+        )
+        .when(props.is_group && !is_from_me, |row| {
+            row.child(
+                div()
+                    .w(metrics.avatar_inline())
+                    .flex_shrink_0()
+                    .children(props.author_avatar),
+            )
+        })
         // The action bar sits outside the bubble on the side the reader's eye
         // is not already on, so it never covers the message it acts upon.
         .when(is_from_me, |el| {
@@ -317,6 +337,7 @@ pub fn render_message_bubble(
                                     render_quote(
                                         quoted,
                                         props.quoted_sender_is_self,
+                                        props.quoted_author_avatar,
                                         entity.clone(),
                                         metrics,
                                         cx,
@@ -412,6 +433,8 @@ pub fn render_message_bubble(
                                             status,
                                             is_from_me,
                                             edited,
+                                            message.revoked
+                                                && message.content != "[Message deleted]",
                                             ids.edited.clone(),
                                             metrics,
                                             cx,
@@ -479,22 +502,26 @@ pub fn render_message_bubble(
                         ),
                     )
                 })
-                .when(props.reaction_picker_open, |el| {
-                    el.child(render_reaction_picker(
-                        &message_id,
-                        entity.clone(),
-                        metrics,
-                        cx,
-                    ))
-                })
                 .when(has_reactions, |el| {
                     el.child(render_reactions(
                         message.reactions.clone(),
                         is_from_me,
+                        props.own_reaction.as_deref(),
                         metrics,
                         cx,
                     ))
                 }),
+        )
+        .when(
+            !is_from_me && props.selecting.is_none() && !message.revoked && !failed,
+            |el| {
+                el.child(reaction_button(
+                    &ids,
+                    message_id.clone(),
+                    entity.clone(),
+                    metrics,
+                ))
+            },
         )
         .when(!is_from_me, |el| {
             el.child(
@@ -570,7 +597,10 @@ pub fn render_message_bubble(
                 menu.menu(
                     crate::tr!(CopyText),
                     Box::new(CopyMessage {
-                        text: menu_text.clone().into(),
+                        text: menu_entity
+                            .read(_cx)
+                            .format_message_copy(&menu_jid, &menu_message, &menu_text)
+                            .into(),
                     }),
                 )
             };
@@ -626,6 +656,7 @@ fn render_meta(
     status: Option<oxidezap_core::MessageStatus>,
     is_from_me: bool,
     edited: bool,
+    deleted: bool,
     edited_id: SharedString,
     metrics: Metrics,
     cx: &App,
@@ -648,6 +679,12 @@ fn render_meta(
         .flex_shrink_0()
         .items_center()
         .gap(metrics.space_xs())
+        .children(deleted.then(|| {
+            div()
+                .text_size(metrics.text_micro())
+                .text_color(colour)
+                .child(crate::tr!(MessageDeleted))
+        }))
         .children(edited.then(|| {
             let selector = edited_id.clone();
             div()

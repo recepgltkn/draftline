@@ -230,17 +230,22 @@ impl WhatsAppApp {
     /// and the context menu cannot disagree about what a tap sends.
     pub const QUICK_REACTIONS: [&'static str; 6] = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
-    /// Open the quick-react strip under one message, or close it when it is
-    /// already that message's.
-    pub fn toggle_reaction_picker(&mut self, message_id: &str, cx: &mut Context<Self>) {
-        let open = self.reaction_picker_for.as_deref() == Some(message_id);
-        self.reaction_picker_for = (!open).then(|| message_id.to_string());
-        // The strip moves every row below it, so the cached measurements the
-        // list laid out against are laid out against a timeline without it.
-        if let Some(jid) = self.selected_chat_jid() {
-            self.invalidate_message_cache(&jid, cx);
-        }
+    pub fn open_reaction_picker(
+        &mut self,
+        message_id: &str,
+        position: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.reaction_picker = Some((self.selected_chat_jid(), message_id.to_owned(), position));
         cx.notify();
+    }
+
+    pub(crate) fn close_reaction_picker(&mut self, cx: &mut Context<Self>) -> bool {
+        let open = self.reaction_picker.take().is_some();
+        if open {
+            cx.notify();
+        }
+        open
     }
 
     /// Send `emoji` as our reaction to `message_id`, or take ours back when
@@ -282,10 +287,13 @@ impl WhatsAppApp {
         };
         // Lifted before sending, which needs `self` mutably.
         let chat_jid = chat.jid.clone();
+        if message.revoked || message.is_failed() {
+            return;
+        }
         let already_ours = message
             .reactions
             .get(emoji)
-            .is_some_and(|senders| senders.contains(&own));
+            .is_some_and(|senders| senders.iter().any(|sender| self.is_own_number(sender)));
         let send = if already_ours {
             String::new()
         } else {
@@ -306,7 +314,7 @@ impl WhatsAppApp {
             chat.add_reaction(message_id, send, own);
             self.invalidate_message_cache(&chat_jid, cx);
         }
-        self.reaction_picker_for = None;
+        self.close_reaction_picker(cx);
         cx.notify();
     }
 }

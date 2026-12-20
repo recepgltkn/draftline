@@ -684,6 +684,8 @@ pub(super) async fn handle_request(
         }
         // The acknowledgement goes out first; see the caller.
         ClientRequest::ListAccounts
+        | ClientRequest::ListLocalAccounts
+        | ClientRequest::ActivateAccount { .. }
         | ClientRequest::CreateAccount
         | ClientRequest::RelinkAccount { .. }
         | ClientRequest::ResetAccount { .. }

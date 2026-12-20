@@ -1,4 +1,4 @@
-//! The opt-in local endpoint, with no route to session commands.
+//! The opt-in local endpoint for history, drafts, images and approved sends.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::state::StateHub;
 use anyhow::{Context, Result, ensure};
 use oxidezap_core::AccountId;
-use oxidezap_ipc::mcp::{Draft, MAX_DRAFT_BYTES, MAX_FRAME_BYTES, Request, Response};
+use oxidezap_ipc::mcp::{Draft, MAX_DRAFT_BYTES, MAX_FRAME_BYTES, Request, Response, SendPreview};
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
@@ -29,6 +29,8 @@ struct Drafts {
     rows: BTreeMap<u64, Draft>,
     #[serde(skip)]
     offered: Option<(u64, u64)>,
+    #[serde(skip)]
+    applied: bool,
 }
 
 impl Drafts {
@@ -139,6 +141,7 @@ pub async fn listen(
         .join("draftline-mcp");
     crate::private_dir::prepare(&directory, "MCP drafts")?;
     let mut context = LocalContext::default();
+    let image_slot = Arc::new(tokio::sync::Semaphore::new(1));
     loop {
         let (stream, _) = listener.accept().await?;
         if !stream
@@ -149,7 +152,14 @@ pub async fn listen(
         }
         let _ = tokio::time::timeout(
             Duration::from_millis(500),
-            respond(stream, &accounts, &stores, &directory, &mut context),
+            respond(
+                stream,
+                &accounts,
+                &stores,
+                &directory,
+                &mut context,
+                &image_slot,
+            ),
         )
         .await;
     }
@@ -184,10 +194,11 @@ struct LocalContext {
 
 async fn respond(
     mut stream: UnixStream,
-    accounts: &AccountRegistry,
+    accounts: &Arc<AccountRegistry>,
     stores: &oxidezap_session::StoreRegistry,
     directory: &Path,
     context: &mut LocalContext,
+    image_slot: &Arc<tokio::sync::Semaphore>,
 ) -> Result<()> {
     let mut framed = Vec::new();
     BufReader::new((&mut stream).take((MAX_FRAME_BYTES + 1) as u64))
@@ -198,6 +209,24 @@ async fn respond(
         "invalid MCP frame"
     );
     let result = match serde_json::from_slice::<Request>(&framed) {
+        Ok(Request::OpenImage { chat, message_id }) => {
+            let Ok(permit) = Arc::clone(image_slot).try_acquire_owned() else {
+                return write_result(stream, Err("image_busy")).await;
+            };
+            let accounts = Arc::clone(accounts);
+            tokio::spawn(async move {
+                let _permit = permit;
+                let result = tokio::time::timeout(
+                    Duration::from_secs(18),
+                    open_image(&accounts, &chat, message_id),
+                )
+                .await
+                .unwrap_or(Err("image_timeout"));
+                let _ = tokio::time::timeout(Duration::from_secs(2), write_result(stream, result))
+                    .await;
+            });
+            return Ok(());
+        }
         Ok(request) => {
             let operation = request.operation();
             let result = handle_local(accounts, stores, directory, context, request).await;
@@ -258,7 +287,11 @@ async fn handle_local(
         return Err("mcp_disabled");
     };
     let account = AccountId::new(selection.id).map_err(|_| "account_unavailable")?;
-    let hub = accounts.get(account).ok_or("account_unavailable")?.hub();
+    let runtime = accounts
+        .get(account)
+        .filter(|runtime| !runtime.is_stopping())
+        .ok_or("account_unavailable")?;
+    let hub = runtime.hub();
     let identity = hub
         .linked_identity()
         .filter(|identity| *identity == selection.identity)
@@ -282,6 +315,9 @@ async fn handle_local(
     match request {
         Request::SearchMessages { chat, query, limit } => {
             search_messages(&access, accounts, stores, &chat, &query, limit).await
+        }
+        Request::ConfirmSend { preview } => {
+            confirm_send(&access, &runtime, stores, &draft_path, state, preview).await
         }
         request => {
             let previous = state.drafts.clone();
@@ -339,7 +375,7 @@ async fn search_messages(
         .map_err(|_| "history_unavailable")?;
     if !accounts
         .get(access.account)
-        .is_some_and(|current| current.hub().id() == hub.id())
+        .is_some_and(|current| !current.is_stopping() && current.hub().id() == hub.id())
         || !hub
             .mcp_scope(&access.identity, chat)
             .is_some_and(|(current, _, _)| current == epoch)
@@ -356,6 +392,228 @@ async fn search_messages(
         json!({ "id": hit.id, "text": text, "timestamp_ms": hit.timestamp.timestamp_millis(), "from_me": hit.from_me })
     }).collect();
     Ok(json!({ "messages": messages }))
+}
+
+async fn open_image(
+    accounts: &AccountRegistry,
+    chat: &str,
+    message_id: String,
+) -> Result<serde_json::Value, &'static str> {
+    use crate::session_bridge::{Action, SessionCommand};
+    use base64::Engine as _;
+
+    if chat.is_empty() || chat.len() > 128 || message_id.is_empty() || message_id.len() > 128 {
+        return Err("invalid_image_request");
+    }
+    let selection = oxidezap_ipc::mcp::enabled_account().ok_or("mcp_disabled")?;
+    let account = AccountId::new(selection.id).map_err(|_| "account_unavailable")?;
+    let runtime = accounts
+        .get(account)
+        .filter(|runtime| !runtime.is_stopping())
+        .ok_or("account_unavailable")?;
+    let hub = runtime.hub();
+    let Some((epoch, connection, Some(_))) = hub.mcp_scope(&selection.identity, chat) else {
+        return Err("chat_unavailable");
+    };
+    if !connection.is_connected() {
+        return Err("account_offline");
+    }
+    let (image, result) = tokio::sync::oneshot::channel();
+    let (reply, _accepted) = tokio::sync::oneshot::channel();
+    runtime
+        .commands()
+        .try_send(SessionCommand {
+            action: Action::OpenMcpImage {
+                chat: chat.to_owned(),
+                message_id,
+                image,
+            },
+            reply,
+        })
+        .map_err(|_| "image_busy")?;
+    let bytes = result.await.map_err(|_| "account_unavailable")??;
+    if !oxidezap_ipc::mcp::enabled_account()
+        .is_some_and(|enabled| enabled.id == selection.id && enabled.identity == selection.identity)
+    {
+        return Err("mcp_disabled");
+    }
+    if !accounts
+        .get(account)
+        .is_some_and(|current| !current.is_stopping() && current.hub().id() == hub.id())
+        || !hub
+            .mcp_scope(&selection.identity, chat)
+            .is_some_and(|(current, _, summary)| current == epoch && summary.is_some())
+    {
+        return Err("account_unavailable");
+    }
+    if bytes.len() > oxidezap_ipc::mcp::MAX_IMAGE_BYTES {
+        return Err("image_too_large");
+    }
+    let mime_type = match bytes.as_slice() {
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [137, b'P', b'N', b'G', 13, 10, 26, 10, ..] => "image/png",
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => "image/webp",
+        _ => return Err("unsupported_image_format"),
+    };
+    Ok(json!({
+        "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+        "mime_type": mime_type,
+    }))
+}
+
+fn new_draft_guid() -> Result<String, &'static str> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "draft_guid_unavailable")?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let mut guid = String::with_capacity(36);
+    use std::fmt::Write as _;
+    for (index, byte) in bytes.iter().enumerate() {
+        if [4, 6, 8, 10].contains(&index) {
+            guid.push('-');
+        }
+        write!(guid, "{byte:02x}").expect("writing a UUID to a String");
+    }
+    Ok(guid)
+}
+
+fn send_preview(
+    drafts: &Drafts,
+    hub: &StateHub,
+    id: u64,
+    revision: u64,
+) -> Result<SendPreview, &'static str> {
+    let draft = drafts.current(id, revision)?;
+    if drafts.offered == Some((id, revision)) {
+        return Err("draft_already_offered_to_window");
+    }
+    let chat = hub
+        .chat(&draft.chat)
+        .filter(|chat| !chat.is_status())
+        .ok_or("chat_unavailable")?;
+    if !(chat.jid.ends_with("@s.whatsapp.net")
+        || chat.jid.ends_with("@lid")
+        || chat.jid.ends_with("@g.us"))
+    {
+        return Err("unsupported_recipient");
+    }
+    Ok(SendPreview {
+        id,
+        revision,
+        guid: draft.guid.clone().ok_or("draft_guid_unavailable")?,
+        chat: draft.chat.clone(),
+        recipient: chat.name,
+        text: draft.text.clone(),
+        reply_to: draft.reply_to.clone(),
+    })
+}
+
+async fn confirm_send(
+    access: &Access,
+    runtime: &crate::account::AccountRuntime,
+    stores: &oxidezap_session::StoreRegistry,
+    path: &Path,
+    state: &mut LocalContext,
+    approved: SendPreview,
+) -> Result<serde_json::Value, &'static str> {
+    use crate::session_bridge::{Action, SessionCommand};
+
+    let hub = runtime.hub();
+    let (epoch, connection, _) = hub
+        .mcp_scope(&access.identity, &approved.chat)
+        .ok_or("account_unavailable")?;
+    if state.generation != Some((hub.id(), epoch)) {
+        return Err("account_unavailable");
+    }
+    if !connection.is_connected() {
+        return Err("account_offline");
+    }
+    if send_preview(&state.drafts, &hub, approved.id, approved.revision)? != approved {
+        return Err("approval_mismatch");
+    }
+    let quoted = if let Some(message_id) = approved.reply_to.as_deref() {
+        use oxidezap_chat_store::MessageKind;
+        use oxidezap_core::{QuotedKind, QuotedMessage};
+        let jid = approved.chat.parse().map_err(|_| "chat_unavailable")?;
+        let store = stores
+            .store(access.account)
+            .await
+            .map_err(|_| "history_unavailable")?;
+        let history = oxidezap_chat_store::ChatStore::new_prepared(&store)
+            .await
+            .map_err(|_| "history_unavailable")?;
+        let message = history
+            .message(&jid, message_id)
+            .await
+            .map_err(|_| "history_unavailable")?
+            .filter(|message| !message.revoked)
+            .ok_or("quote_unavailable")?;
+        let kind = match message.kind {
+            MessageKind::Image => Some(QuotedKind::Image),
+            MessageKind::Video | MessageKind::VideoNote => Some(QuotedKind::Video),
+            MessageKind::Audio | MessageKind::VoiceNote => Some(QuotedKind::Audio),
+            MessageKind::Document => Some(QuotedKind::Document),
+            MessageKind::Sticker => Some(QuotedKind::Sticker),
+            _ => None,
+        };
+        Some(QuotedMessage {
+            remote_jid: None,
+            message_id: message.id,
+            sender: message.sender_jid.to_string(),
+            sender_name: String::new(),
+            preview: message.text.unwrap_or_default(),
+            kind,
+        })
+    } else {
+        None
+    };
+
+    if runtime.is_stopping() {
+        return Err("account_unavailable");
+    }
+    let commands = runtime.commands();
+    let slot = commands
+        .try_reserve()
+        .map_err(|_| "send_queue_unavailable")?;
+    // Persist consumption before admitting a send. A restart or lost response
+    // must never make an already approved draft eligible for another attempt.
+    let mut remaining = state.drafts.clone();
+    remaining
+        .rows
+        .remove(&approved.id)
+        .ok_or("draft_not_found")?;
+    save_drafts(path, access, &remaining).map_err(|_| "draft_storage_unavailable")?;
+    state.drafts = remaining;
+
+    let (reply, _outcome) = tokio::sync::oneshot::channel();
+    slot.send(SessionCommand {
+        action: Action::SendMcpText {
+            identity: access.identity.clone(),
+            epoch,
+            request: oxidezap_ipc::SendText {
+                jid: approved.chat,
+                text: approved.text,
+                local_id: None,
+                quoted,
+            },
+        },
+        reply,
+    });
+    Ok(json!({ "guid": approved.guid, "status": "queued_for_send" }))
 }
 
 fn dispatch_for_hub(
@@ -388,9 +646,11 @@ fn dispatch_for_hub(
             .filter(|chat| !chat.is_status())
     };
     match request {
-        Request::LocalStatus | Request::CodexHeartbeat | Request::SearchMessages { .. } => {
-            Err("invalid_request")
-        }
+        Request::LocalStatus
+        | Request::CodexHeartbeat
+        | Request::OpenImage { .. }
+        | Request::ConfirmSend { .. }
+        | Request::SearchMessages { .. } => Err("invalid_request"),
         Request::GetConnectionStatus => {
             use oxidezap_ipc::ConnectionState;
             let state = match connection {
@@ -459,13 +719,38 @@ fn dispatch_for_hub(
             drafts.rows.remove(&id);
             Ok(json!({ "discarded": true }))
         }
+        Request::PrepareSend { id, revision } => {
+            let draft = drafts.current(id, revision)?;
+            if chat_for(&draft.chat).is_none() {
+                return Err("chat_unavailable");
+            }
+            if draft.guid.is_none() {
+                let guid = new_draft_guid()?;
+                drafts.rows.get_mut(&id).ok_or("draft_not_found")?.guid = Some(guid);
+            }
+            Ok(json!(send_preview(drafts, hub, id, revision)?))
+        }
         Request::OpenDraft { id, revision } => {
             let draft = drafts.current(id, revision)?;
             if chat_for(&draft.chat).is_none() {
                 return Err("chat_unavailable");
             }
+            let chat = draft.chat.clone();
             drafts.offered = Some((id, revision));
-            Ok(json!({ "ready_to_load": true }))
+            drafts.applied = false;
+            hub.signal(&oxidezap_ipc::DaemonMessage::McpDraftOffered { chat, id, revision });
+            Ok(json!({ "ready_to_load": true, "window_attached": hub.windows_attached() }))
+        }
+        Request::DraftOpenStatus { id, revision } => Ok(
+            json!({ "loaded_in_composer": drafts.offered == Some((id, revision)) && drafts.applied }),
+        ),
+        Request::DraftApplied { id, revision, chat } => {
+            let draft = drafts.current(id, revision)?;
+            if drafts.offered != Some((id, revision)) || draft.chat != chat {
+                return Err("no_offered_draft");
+            }
+            drafts.applied = true;
+            Ok(json!({ "loaded_in_composer": true }))
         }
         Request::LoadOfferedDraft {
             account_id,
@@ -505,6 +790,7 @@ fn create_draft(
     drafts.next = drafts.next.checked_add(1).ok_or("draft_limit")?;
     let draft = Draft {
         id: drafts.next,
+        guid: Some(new_draft_guid()?),
         revision: 1,
         chat: target,
         text,
@@ -526,6 +812,7 @@ mod tests {
             1,
             Draft {
                 id: 1,
+                guid: None,
                 revision: 2,
                 chat: "fixture-chat".to_owned(),
                 text: "fixture draft".to_owned(),
@@ -625,6 +912,7 @@ mod tests {
         };
         let draft = Draft {
             id: 1,
+            guid: None,
             revision: 2,
             chat: access.chat.clone(),
             text: "draft".into(),
@@ -634,6 +922,7 @@ mod tests {
             next: 1,
             rows: BTreeMap::from([(1, draft.clone())]),
             offered: Some((1, 2)),
+            applied: false,
         };
         save_drafts(&path, &access, &drafts).unwrap();
         let loaded = load_drafts(&path, &access).unwrap();

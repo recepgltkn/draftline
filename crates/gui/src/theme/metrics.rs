@@ -408,8 +408,6 @@ tokens! {
         reason = "a step nothing draws today is still the step between the ones that do"
     )]
     typing_row_height = dense(46.0);
-    /// Reactions overlap the bubble's lower edge by this much.
-    reaction_overlap = dense(6.0);
     #[expect(
         dead_code,
         reason = "a step nothing draws today is still the step between the ones that do"

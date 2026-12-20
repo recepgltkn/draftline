@@ -139,6 +139,84 @@ impl Recovering {
 }
 
 impl WhatsAppApp {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn local_accounts(
+        &self,
+    ) -> (
+        &[oxidezap_ipc::LocalAccount],
+        oxidezap_core::AccountId,
+        bool,
+    ) {
+        (
+            &self.local_accounts,
+            self.account_selection.active,
+            self.switching_account || self.control.is_none(),
+        )
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn refresh_local_accounts(&mut self, cx: &mut Context<Self>) {
+        let Some(control) = &self.control else { return };
+        let answer = control.local_accounts();
+        cx.spawn(async move |app: WeakEntity<Self>, cx| {
+            if let Ok(Ok(accounts)) = answer.await {
+                let _ = app.update(cx, |app, cx| {
+                    app.local_accounts = accounts;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn activate_local_account(
+        &mut self,
+        account: Option<oxidezap_core::AccountId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.switching_account || account == Some(self.account_selection.active) {
+            return;
+        }
+        let Some(control) = &self.control else { return };
+        let answer = control.activate_account(account);
+        self.switching_account = true;
+        cx.notify();
+        let window = window.window_handle();
+        cx.spawn(async move |app: WeakEntity<Self>, cx| {
+            let answer = answer.await;
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = app.update(cx, |app, cx| {
+                    app.switching_account = false;
+                    match answer {
+                        Ok(Ok(account)) => {
+                            app.event_task.take();
+                            app.client.take();
+                            app.clear_account_view(window, cx);
+                            app.account_selection.active = account;
+                            if app.account_selection.retained == Some(account) {
+                                app.account_selection.retained = None;
+                            }
+                            app.save_account_selection(cx);
+                            app.retry_connection(cx);
+                        }
+                        result => {
+                            let detail = result.ok().and_then(Result::err).unwrap_or_default();
+                            app.notify_user(
+                                format!("{} {detail}", crate::tr!(AccountSwitchFailed)),
+                                notices::Tone::Problem,
+                                cx,
+                            );
+                        }
+                    }
+                    cx.notify();
+                });
+            });
+        })
+        .detach();
+    }
+
     fn save_account_selection(&mut self, cx: &mut Context<Self>) {
         if let Err(error) = self.account_selection.save() {
             self.notify_user(
@@ -238,6 +316,14 @@ impl WhatsAppApp {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn open_retained_history(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if let Some(account) = self.account_selection.retained {
+            self.activate_local_account(Some(account), window, cx);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn open_retained_history(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some(account) = self.account_selection.retained.take() else {
             return;

@@ -57,7 +57,10 @@ pub fn render_media_viewer(
     let prev_entity = entity.clone();
     let next_entity = entity.clone();
     let close_entity = entity.clone();
+    let zoom_entity = entity.clone();
     let save_entity = entity;
+    let zoom = viewer.zoom();
+    let can_zoom = props.image.is_some() && props.frame.is_none();
     let message_id = props.message.id.clone();
     let can_step = viewer.can_step();
     let position: Option<SharedString> = viewer.position().map(Into::into);
@@ -125,6 +128,9 @@ pub fn render_media_viewer(
                 .is_some_and(|media| !media.data.is_empty() && !media.data_is_preview),
             close_entity,
             save_entity,
+            zoom_entity,
+            can_zoom,
+            zoom,
             message_id,
             metrics,
             cx,
@@ -176,12 +182,16 @@ pub fn render_media_viewer(
                                 .flex()
                                 .max_w_full()
                                 .max_h_full()
+                                .when(can_zoom && zoom > 1.0, |pane| {
+                                    pane.size_full().overflow_scroll()
+                                })
                                 .on_click(|_, _window, cx| cx.stop_propagation())
                                 .child(render_frame(
                                     props.image,
                                     props.frame,
                                     is_video,
                                     props.is_loading,
+                                    zoom,
                                     metrics,
                                     cx,
                                 )),
@@ -236,6 +246,9 @@ fn render_bar(
     can_save: bool,
     close_entity: Entity<WhatsAppApp>,
     save_entity: Entity<WhatsAppApp>,
+    zoom_entity: Entity<WhatsAppApp>,
+    can_zoom: bool,
+    zoom: f32,
     message_id: String,
     metrics: Metrics,
     cx: &App,
@@ -278,6 +291,36 @@ fn render_bar(
                 .text_color(on_scrim.opacity(0.7))
                 .child(position)
         }))
+        .when(can_zoom, |bar| {
+            bar.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(metrics.space_xs())
+                    .children(
+                        [
+                            ("viewer-zoom-out", "−", -1i8, zoom > 1.0),
+                            ("viewer-zoom-fit", "", -12i8, zoom > 1.0),
+                            ("viewer-zoom-in", "+", 1i8, zoom < 4.0),
+                        ]
+                        .into_iter()
+                        .map(|(id, label, amount, enabled)| {
+                            let entity = zoom_entity.clone();
+                            Button::new(id)
+                                .label(if label.is_empty() {
+                                    format!("{:.0}%", zoom * 100.0)
+                                } else {
+                                    label.to_owned()
+                                })
+                                .ghost()
+                                .disabled(!enabled)
+                                .on_click(move |_, _, cx| {
+                                    entity.update(cx, |app, cx| app.zoom_media_viewer(amount, cx))
+                                })
+                        }),
+                    ),
+            )
+        })
         .child(
             Button::new("viewer-save")
                 .icon(Icon::new(IconName::ArrowDown))
@@ -313,6 +356,7 @@ fn render_frame(
     frame: Option<Arc<RenderImage>>,
     is_video: bool,
     is_loading: bool,
+    zoom: f32,
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
@@ -331,8 +375,13 @@ fn render_frame(
     }
     if let Some(image) = image {
         return img(image.source(false))
-            .max_w_full()
-            .max_h_full()
+            .when(zoom > 1.0, |image| {
+                image
+                    .flex_none()
+                    .w(gpui::relative(zoom))
+                    .h(gpui::relative(zoom))
+            })
+            .when(zoom == 1.0, |image| image.max_w_full().max_h_full())
             .object_fit(gpui::ObjectFit::Contain)
             .rounded(metrics.radius_md())
             .into_any_element();
@@ -415,7 +464,15 @@ mod tests {
     }
     impl Render for Fixture {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            render_frame(None, None, false, self.loading, cx.product().metrics, cx)
+            render_frame(
+                None,
+                None,
+                false,
+                self.loading,
+                1.0,
+                cx.product().metrics,
+                cx,
+            )
         }
     }
 

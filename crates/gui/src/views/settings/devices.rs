@@ -161,13 +161,23 @@ pub fn render(
         ))
         .child(div().text_size(m.text_small()).child(crate::tr!(requested_camera, preferences.camera_mode.width, preferences.camera_mode.height, preferences.camera_mode.fps)))
         .child(Button::new("camera-preview").label(if active { crate::tr!(StopCameraPreview) } else { crate::tr!(PreviewCamera) }).outline().disabled((busy || !ready) && !active).on_click(move |_, _, cx| preview.update(cx, |app, cx| if active { app.cancel_camera_preview(cx); } else { app.start_camera_preview(cx); })));
-    if let Some(image) = app.camera_preview_image(cx) {
-        content = content.child(
-            img(crate::video::video_image(image))
-                .w_full()
-                .max_w(m.reading_width())
-                .rounded(m.radius_md()),
-        );
+    if active {
+        let mut preview = div()
+            .w_full()
+            .max_w(m.reading_width())
+            .h(m.reading_width() * 0.55)
+            .flex()
+            .items_center()
+            .justify_center()
+            .overflow_hidden()
+            .rounded(m.radius_md())
+            .bg(cx.theme().muted);
+        if let Some(image) = app.camera_preview_image(cx) {
+            preview = preview.child(img(crate::video::video_image(image)).size_full());
+        } else {
+            preview = preview.child(crate::tr!(OpeningCameraPreview));
+        }
+        content = content.child(preview);
     }
     if let Some(mode) = app.camera_preview_mode(cx) {
         content = content.child(div().text_size(m.text_small()).child(crate::tr!(

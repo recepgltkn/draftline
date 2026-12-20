@@ -134,6 +134,9 @@ impl WhatsAppClient {
                 .await
                 .map_err(|e| format!("database query failed: {e}"))?
                 .ok_or_else(|| "message not found".to_string())?;
+            if stored.revoked {
+                return Err("cannot react to a deleted message".into());
+            }
             let participant = if stored.from_me {
                 None
             } else {
@@ -149,7 +152,7 @@ impl WhatsAppClient {
             };
             let result = live
                 .client
-                .send_reaction_raw(&chat, key, &emoji)
+                .send_reaction_raw(&chat, key.clone(), &emoji)
                 .await
                 .map_err(|e| e.to_string())?;
             if let Err(error) = live
@@ -159,6 +162,12 @@ impl WhatsAppClient {
                 log::warn!(
                     "reaction was sent but its acknowledgement could not be tracked: {error}"
                 );
+            }
+            if let Err(error) =
+                live.chat_store
+                    .record_reaction(&chat, &key, &emoji, oxidezap_core::time::now_utc())
+            {
+                log::warn!("reaction was sent but could not be saved locally: {error}");
             }
             Ok(result.message_id.into_string())
         })

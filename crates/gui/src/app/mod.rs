@@ -342,6 +342,8 @@ actions!(
     [
         /// Move focus to the conversation search field.
         FocusSearch,
+        /// Copy the messages ticked in the current conversation.
+        CopySelectedMessages,
         /// Open or close the search for messages in the open conversation.
         ToggleConversationSearch,
         /// Move one page through the open conversation.
@@ -654,6 +656,15 @@ pub fn init_app_bindings(cx: &mut gpui::App) {
         // Window-wide: reachable whatever owns focus, because both are ways
         // *out* of wherever the user currently is.
         window_binding("secondary-k", FocusSearch, cx),
+        KeyBinding::new(
+            if cfg!(target_os = "macos") {
+                "cmd-c"
+            } else {
+                "ctrl-c"
+            },
+            CopySelectedMessages,
+            Some("MessageSelection"),
+        ),
         window_binding(
             crate::platform::keyboard::conversation_search_key(),
             ToggleConversationSearch,
@@ -742,6 +753,10 @@ pub struct WhatsAppApp {
     /// WhatsApp client wrapper
     client: Option<Session>,
     account_selection: recovery::AccountSelection,
+    #[cfg(target_os = "macos")]
+    local_accounts: Vec<oxidezap_ipc::LocalAccount>,
+    #[cfg(target_os = "macos")]
+    switching_account: bool,
     /// The daemon's control plane, beside the account connection.
     ///
     /// A second connection carrying the requests that belong to the process
@@ -1075,7 +1090,7 @@ pub struct WhatsAppApp {
     /// The message whose quick-react strip is open, if any. One at a time:
     /// the strip is drawn inline under its bubble, and two open strips would
     /// each move the timeline the other measured against.
-    reaction_picker_for: Option<String>,
+    reaction_picker: Option<(Option<String>, String, gpui::Point<gpui::Pixels>)>,
     delete_confirmation: Option<message_actions::DeleteConfirmation>,
     pending_message_actions: HashSet<(String, String)>,
     #[cfg(test)]
@@ -1126,6 +1141,7 @@ pub struct WhatsAppApp {
     pub(crate) avatar_manager: crate::session::avatar::AvatarManager,
     /// Cached fingerprint of the visible row range and avatar state to avoid redundant work.
     last_avatar_window_fingerprint: Option<u64>,
+    participant_avatar_keys: indexmap::IndexMap<String, String>,
 }
 
 /// Store-backed conversation and attention facts delivered with a message.
@@ -1206,6 +1222,44 @@ impl WhatsAppApp {
                 .then(Session::retained_media_cache)
                 .flatten()
         })
+    }
+
+    pub(crate) fn participant_avatar_key(&self, jid: &str) -> Option<String> {
+        if !jid.ends_with("@lid") && !jid.ends_with("@s.whatsapp.net") {
+            return None;
+        }
+        let chat = self.find_chat(jid);
+        let key = self
+            .participant_avatar_keys
+            .get(jid)
+            .cloned()
+            .or_else(|| chat.and_then(|chat| chat.avatar_cache_key.clone()));
+        if let Some(session) = &self.client {
+            self.avatar_manager
+                .demand_chat(&crate::session::avatar::ChatDemand {
+                    jid: jid.to_owned(),
+                    picture_id: chat.and_then(|chat| chat.avatar_picture_id.clone()),
+                    cache_key: key.clone(),
+                });
+            self.avatar_manager.flush_demands(session);
+        }
+        key
+    }
+
+    fn note_avatar_ready(&mut self, jid: String, key: String, cx: &mut Context<Self>) {
+        self.last_avatar_window_fingerprint = None;
+        self.avatar_manager.on_avatar_ready(&jid, &key);
+        self.participant_avatar_keys.shift_remove(&jid);
+        if let Some(chat) = self.find_chat_mut(&jid) {
+            chat.ready_avatar(key);
+            self.invalidate_chat_cache();
+        } else if !key.is_empty() {
+            if self.participant_avatar_keys.len() >= 512 {
+                self.participant_avatar_keys.shift_remove_index(0);
+            }
+            self.participant_avatar_keys.insert(jid, key);
+        }
+        cx.notify();
     }
 
     /// Demand avatar images for visible rows and overscan (+/- 10 rows).
@@ -1388,13 +1442,7 @@ impl WhatsAppApp {
                         cx.notify();
                     }),
                     FromDaemon::Avatar { jid, key } => entity.update(cx, |app, cx| {
-                        app.last_avatar_window_fingerprint = None;
-                        app.avatar_manager.on_avatar_ready(&jid, &key);
-                        if let Some(chat) = app.find_chat_mut(&jid) {
-                            chat.ready_avatar(key);
-                            app.invalidate_chat_cache();
-                            cx.notify();
-                        }
+                        app.note_avatar_ready(jid, key, cx);
                     }),
                     FromDaemon::AvatarLoaded => entity.update(cx, |_app, cx| cx.notify()),
                     FromDaemon::AvatarFailed { jid, retryable } => entity.update(cx, |app, _cx| {
@@ -1428,7 +1476,14 @@ impl WhatsAppApp {
                     // Who is in a group, for the line under its name.
                     FromDaemon::Members(roster) => entity.update(cx, |app, cx| {
                         app.rosters_in_flight.remove(&roster.jid);
+                        let is_selected = app.selected_chat.as_deref() == Some(roster.jid.as_str());
                         app.group_rosters.insert(roster.jid.clone(), roster);
+                        if is_selected
+                            && let Some(input) = app.input_area.clone()
+                            && let Some(query) = input.read(cx).mention_query(cx)
+                        {
+                            app.refresh_mention_options(&input, &query, cx);
+                        }
                         cx.notify();
                     }),
                     // Released rather than remembered as a failure: the next
@@ -1473,6 +1528,17 @@ impl WhatsAppApp {
                         }
                         app.retry_pending_open_chat(cx);
                     }),
+                    FromDaemon::McpDraftOffered { chat, id, revision } => {
+                        #[cfg(target_os = "macos")]
+                        {
+                            entity.update(cx, |app, cx| app.open_mcp_draft(chat, id, revision, cx))
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        {
+                            let _ = (chat, id, revision);
+                            Ok(())
+                        }
+                    }
                     FromDaemon::ShowWindow => {
                         cx.update(|cx| {
                             // Every window on its own: one that closed
@@ -1520,6 +1586,10 @@ impl WhatsAppApp {
             selected_chat: None,
             client: None,
             account_selection: recovery::AccountSelection::load(),
+            #[cfg(target_os = "macos")]
+            local_accounts: Vec::new(),
+            #[cfg(target_os = "macos")]
+            switching_account: false,
             incoming_file_epoch: 0,
             incoming_file_reading: false,
             paste_preview: None,
@@ -1629,7 +1699,7 @@ impl WhatsAppApp {
             edit_revision: 0,
             edit_generation: 0,
             pending_edits: std::collections::HashSet::new(),
-            reaction_picker_for: None,
+            reaction_picker: None,
             delete_confirmation: None,
             pending_message_actions: HashSet::new(),
             #[cfg(test)]
@@ -1643,6 +1713,7 @@ impl WhatsAppApp {
             heartbeat: None,
             avatar_manager: crate::session::avatar::AvatarManager::new(),
             last_avatar_window_fingerprint: None,
+            participant_avatar_keys: indexmap::IndexMap::new(),
         }
     }
 
@@ -2475,6 +2546,7 @@ impl WhatsAppApp {
         self.status_feed_cache.borrow_mut().take();
         self.decoded_images.borrow_mut().clear();
         self.avatar_manager.clear();
+        self.participant_avatar_keys.clear();
         self.avatar_manager.set_session(None);
         self.last_avatar_window_fingerprint = None;
         let _ = crate::session::avatar::rotate_account_scope();
@@ -2530,6 +2602,7 @@ impl WhatsAppApp {
     /// while an error or logout replaces it. In all three cases, controls
     /// whose work belongs to the live connection must stop here.
     fn leave_connected_view(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
+        self.close_reaction_picker(cx);
         self.calls.update(cx, |calls, cx| calls.silence_alerts(cx));
         // The window-scoped text selection outlives the conversation's rows.
         // Clear it with the rest of the connected view so Copy cannot expose
@@ -2658,8 +2731,9 @@ impl WhatsAppApp {
     }
 
     /// The message whose quick-react strip is open, if any.
+    #[cfg(test)]
     pub fn reaction_picker_for(&self) -> Option<&str> {
-        self.reaction_picker_for.as_deref()
+        self.reaction_picker.as_ref().map(|(_, id, _)| id.as_str())
     }
 
     /// Get the currently selected chat data
@@ -2679,6 +2753,76 @@ impl WhatsAppApp {
     /// and not the chat: holding the chat means borrowing this across the
     /// decoding the same frame does, which is what the whole-conversation
     /// clone existed to avoid.
+    pub(crate) fn zoom_media_viewer(&mut self, amount: i8, cx: &mut Context<Self>) {
+        self.viewer.update(cx, |viewer, cx| viewer.zoom(amount, cx));
+    }
+
+    pub(crate) fn format_message_copy(
+        &self,
+        jid: &str,
+        message: &ChatMessage,
+        text: &str,
+    ) -> String {
+        let author = if message.is_from_me {
+            self.account_name
+                .as_deref()
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or(crate::tr!(You))
+                .to_owned()
+        } else {
+            self.find_chat(jid)
+                .and_then(|chat| {
+                    chat.author_name(message)
+                        .filter(|name| !name.trim().is_empty())
+                        .or_else(|| (!chat.is_group).then_some(chat.name.as_str()))
+                })
+                .map(str::to_owned)
+                .unwrap_or_else(|| message.author_label().into_owned())
+        };
+        format!(
+            "[{}] {}: {}",
+            message
+                .timestamp
+                .with_timezone(&chrono::Local)
+                .format("%d.%m.%Y %H:%M:%S"),
+            author,
+            text
+        )
+    }
+
+    pub(crate) fn copy_selected_messages(&self, cx: &mut App) {
+        let Some(chat) = self.selected_chat_data() else {
+            return;
+        };
+        let Some(selected) = self.selection_in(&chat.jid) else {
+            return;
+        };
+        let lines: Vec<_> = chat
+            .messages
+            .iter()
+            .filter(|message| selected.contains(&message.id))
+            .map(|message| {
+                self.format_message_copy(
+                    &chat.jid,
+                    message,
+                    &message.business.as_ref().map_or_else(
+                        || {
+                            if message.content.is_empty() {
+                                message.preview_text()
+                            } else {
+                                message.content.clone()
+                            }
+                        },
+                        |business| business.summary(),
+                    ),
+                )
+            })
+            .collect();
+        if !lines.is_empty() {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(lines.join("\n")));
+        }
+    }
+
     pub fn author_label(&self, chat_jid: Option<&str>, message: &ChatMessage) -> String {
         chat_jid
             .and_then(|jid| self.chat_named(jid))
@@ -3299,6 +3443,8 @@ impl WhatsAppApp {
                             app.control_event_task =
                                 Some(Self::spawn_control_reader(control_rx, cx));
                             app.control = Some(control);
+                            #[cfg(target_os = "macos")]
+                            app.refresh_local_accounts(cx);
                         }
                         // A level chosen while this was unreachable reached
                         // nobody, and the daemon on the other end may be a
@@ -3362,6 +3508,68 @@ impl WhatsAppApp {
     }
 
     /// Handle events from the isolated input area view
+    fn refresh_mention_options(
+        &self,
+        input: &Entity<InputAreaView>,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let fold = |text: &str| {
+            text.chars()
+                .flat_map(char::to_lowercase)
+                .filter_map(|ch| match ch {
+                    '\u{307}' => None,
+                    'ı' => Some('i'),
+                    _ => Some(ch),
+                })
+                .collect::<String>()
+        };
+        let normalized = fold(query);
+        let mut matches = Vec::new();
+        if let Some(roster) = self
+            .selected_chat
+            .as_deref()
+            .and_then(|jid| self.group_members(jid))
+        {
+            for member in roster.members.iter().filter(|member| !member.is_self) {
+                let Some((user, _)) = member.jid.split_once('@') else {
+                    continue;
+                };
+                if user.is_empty() || !user.bytes().all(|ch| ch.is_ascii_digit()) {
+                    continue;
+                }
+                let label = member
+                    .name
+                    .as_deref()
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or(user);
+                let name = fold(label);
+                let rank = if name.starts_with(&normalized) || user.starts_with(&normalized) {
+                    0
+                } else if name
+                    .split_whitespace()
+                    .any(|word| word.starts_with(&normalized))
+                {
+                    1
+                } else if name.contains(&normalized) {
+                    2
+                } else {
+                    continue;
+                };
+                let position = matches.partition_point(|(key, _, _)| *key <= rank);
+                if position < 6 && !matches.iter().any(|(_, id, _)| *id == user) {
+                    matches.insert(position, (rank, user, label));
+                    matches.truncate(6);
+                }
+            }
+        }
+        let options = matches
+            .into_iter()
+            .map(|(_, user, label)| (user.to_owned(), label.to_owned()))
+            .collect();
+        input.update(cx, |view, cx| view.set_mention_options(query, options, cx));
+    }
+
     fn handle_input_area_event(
         &mut self,
         input_area: &Entity<InputAreaView>,
@@ -3371,34 +3579,7 @@ impl WhatsAppApp {
     ) {
         match event {
             InputAreaEvent::MentionQuery(query) => {
-                let options = self
-                    .selected_chat
-                    .as_deref()
-                    .and_then(|jid| self.group_members(jid))
-                    .map_or_else(Vec::new, |roster| {
-                        let query = query.to_lowercase();
-                        roster
-                            .members
-                            .iter()
-                            .filter(|member| !member.is_self)
-                            .filter_map(|member| {
-                                let (user, _) = member.jid.split_once('@')?;
-                                let label = member.name.as_deref().unwrap_or(user);
-                                if !user.is_empty()
-                                    && user.bytes().all(|b| b.is_ascii_digit())
-                                    && (query.is_empty()
-                                        || user.starts_with(&query)
-                                        || label.to_lowercase().contains(&query))
-                                {
-                                    Some((user.to_owned(), label.to_owned()))
-                                } else {
-                                    None
-                                }
-                            })
-                            .take(6)
-                            .collect()
-                    });
-                input_area.update(cx, |view, cx| view.set_mention_options(options, cx));
+                self.refresh_mention_options(input_area, query, cx);
             }
             InputAreaEvent::SendMessage(text) => {
                 if self.edit_draft.is_some() {
@@ -3725,19 +3906,17 @@ impl WhatsAppApp {
         // Capture the user-facing part before the message moves into its
         // conversation. Statuses have their own reader and do not represent a
         // chat asking for attention; our own sends likewise never notify us.
-        let notification = (metadata.allowed
-            && !message.is_read
-            && !read_now
-            && !message.is_from_me
-            && !is_status)
-            .then(|| {
-                let body = if is_group {
-                    format!("{}: {}", message.author_label(), message.preview_text())
-                } else {
-                    message.preview_text()
-                };
-                (message.id.clone(), message.sender.clone(), body)
-            });
+        let notification =
+            (metadata.allowed && !message.is_read && !message.is_from_me && !is_status).then(
+                || {
+                    let body = if is_group {
+                        format!("{}: {}", message.author_label(), message.preview_text())
+                    } else {
+                        message.preview_text()
+                    };
+                    (message.id.clone(), message.sender.clone(), body)
+                },
+            );
 
         // Their message ends their typing, more reliably than `paused` does:
         // the peer that stopped composing is not obliged to say so, and a
@@ -4633,8 +4812,9 @@ impl Render for WhatsAppApp {
                     cx,
                 );
             }))
-            .on_action(cx.listener(|app, select: &SelectMessage, _window, cx| {
+            .on_action(cx.listener(|app, select: &SelectMessage, window, cx| {
                 app.select_message(&select.id, cx);
+                app.forward_selection_focus.focus(window, cx);
             }))
             .on_action(cx.listener(|app, retry: &RetryMessage, window, cx| {
                 app.retry_send(&retry.id, window, cx);
@@ -4703,6 +4883,31 @@ impl Render for WhatsAppApp {
         // The card is the one surface the root draws itself, so it is the
         // one the root answers for.
         let call_card = call_overlay.is_some();
+        let reaction_picker = self
+            .reaction_picker
+            .as_ref()
+            .filter(|(chat, _, _)| {
+                connected
+                    && !modal_open
+                    && !self.showing_settings(cx)
+                    && chat.is_some()
+                    && chat.as_deref() == self.selected_chat.as_deref()
+            })
+            .map(|(_, id, position)| {
+                let metrics = cx.product().metrics;
+                gpui::deferred(
+                    gpui::anchored()
+                        .anchor(gpui::Anchor::BottomLeft)
+                        .position(*position - gpui::point(metrics.space_xs(), metrics.space_xs()))
+                        .snap_to_window_with_margin(gpui::Edges::all(metrics.space_xs()))
+                        .child(crate::components::message_bubble::render_reaction_picker(
+                            id,
+                            entity.clone(),
+                            metrics,
+                            cx,
+                        )),
+                )
+            });
 
         // Above the call card as well as the body: a notice raised by
         // something the call did is about the call, and a card that covered
@@ -4738,6 +4943,7 @@ impl Render for WhatsAppApp {
                 )
                 .children(offline_banner),
         )
+        .children(reaction_picker)
         .children(paste_preview)
         .children(message_delete)
         .children(call_overlay)

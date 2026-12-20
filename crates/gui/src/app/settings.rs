@@ -344,7 +344,7 @@ impl Settings {
             settings.draft.preset = preset;
             settings.draft.palette = preset.palette();
         }
-        self.apply_draft(window, cx);
+        self.apply_and_remember(window, cx);
     }
 
     pub(super) fn set_language(
@@ -356,7 +356,7 @@ impl Settings {
         if let Some(settings) = &mut self.open {
             settings.draft.language = language;
         }
-        self.apply_draft(window, cx);
+        self.apply_and_remember(window, cx);
     }
 
     pub(super) fn set_density(
@@ -368,7 +368,7 @@ impl Settings {
         if let Some(settings) = &mut self.open {
             settings.draft.density = density;
         }
-        self.apply_draft(window, cx);
+        self.apply_and_remember(window, cx);
     }
 
     /// Nudge the base font, which scales the whole interface.
@@ -387,7 +387,14 @@ impl Settings {
             return;
         }
         settings.draft.font_size = next;
+        self.apply_and_remember(window, cx);
+    }
+
+    fn apply_and_remember(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.apply_draft(window, cx);
+        if !cfg!(test) && self.open.as_ref().is_some_and(SettingsState::is_dirty) {
+            self.save(cx);
+        }
     }
 
     /// Install the draft theme so the window shows the change while it is

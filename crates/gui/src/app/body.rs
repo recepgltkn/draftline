@@ -55,13 +55,31 @@ impl Render for Body {
                 match &app.app_state {
                     AppState::Loading => render_loading_view(cx).into_any_element(),
                     AppState::Connecting => render_connecting_view(cx).into_any_element(),
-                    AppState::WaitingForPairing { qr_code, pair_code } => render_pairing_view(
-                        qr_code.as_ref(),
-                        pair_code.clone(),
-                        app.has_retained_history().then(|| entity.clone()),
-                        cx,
-                    )
-                    .into_any_element(),
+                    AppState::WaitingForPairing { qr_code, pair_code } => {
+                        let pairing = render_pairing_view(
+                            qr_code.as_ref(),
+                            pair_code.clone(),
+                            app.has_retained_history().then(|| entity.clone()),
+                            cx,
+                        )
+                        .into_any_element();
+                        #[cfg(target_os = "macos")]
+                        if app.local_accounts().0.len() > 1 {
+                            return gpui::div()
+                                .flex()
+                                .flex_col()
+                                .size_full()
+                                .child(gpui::div().flex_1().min_h_0().child(pairing))
+                                .child(gpui::div().p_4().child(crate::views::account_choices(
+                                    app,
+                                    entity,
+                                    *app.responsive_layout(window, cx).metrics(),
+                                    cx,
+                                )))
+                                .into_any_element();
+                        }
+                        pairing
+                    }
                     AppState::Syncing => render_syncing_view(cx).into_any_element(),
                     AppState::Connected | AppState::Offline | AppState::OfflineLoggedOut { .. }
                         if app.showing_settings(cx) =>

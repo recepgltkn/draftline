@@ -86,7 +86,9 @@ const fn turkish(message: TextKey) -> &'static str {
         Connecting | ConnectingText => "Bağlanılıyor…",
         AlmostThere => "Biraz kaldı",
         PickAConversation => "Bir sohbet seçin",
-        ChooseAChatOnTheLeftOrSearchForOneByNameOrMessage => "Soldan bir sohbet seçin ya da ad veya mesajla arayın.",
+        ChooseAChatOnTheLeftOrSearchForOneByNameOrMessage => {
+            "Soldan bir sohbet seçin ya da ad veya mesajla arayın."
+        }
         Search => "Ara",
         MoveBetweenChats => "Sohbetler arasında gezin",
         SessionOptions => "Oturum seçenekleri",
@@ -153,6 +155,11 @@ const fn turkish(message: TextKey) -> &'static str {
         NotSentRetry => "Gönderilemedi · yeniden dene",
         SendThisMessageAgain | SendAgain => "Yeniden gönder",
         Edit => "Düzenle",
+        Accounts => "Hesaplar",
+        AddAccount => "Başka hesap bağla",
+        ActiveAccount => "Etkin",
+        SwitchAccount => "Geç",
+        AccountSwitchFailed => "Hesap değiştirilemedi.",
         CopyText => "Metni kopyala",
         DeleteForEveryone => "Herkesten sil",
         DeleteForMe => "Benden sil",
@@ -162,7 +169,9 @@ const fn turkish(message: TextKey) -> &'static str {
         Loading => "Yükleniyor",
         FetchingMoreConversations => "Diğer sohbetler getiriliyor",
         NoMatches | NoMatchesInTheLoadedMessages => "Sonuç bulunamadı",
-        NoConversationOrMessageMatchesYourSearch => "Aramanızla eşleşen sohbet veya mesaj bulunamadı.",
+        NoConversationOrMessageMatchesYourSearch => {
+            "Aramanızla eşleşen sohbet veya mesaj bulunamadı."
+        }
         ClearSearch => "Aramayı temizle",
         NothingUnread => "Okunmamış sohbet yok",
         NoGroups => "Grup yok",
@@ -172,7 +181,9 @@ const fn turkish(message: TextKey) -> &'static str {
         ShowAllChats => "Tüm sohbetleri göster",
         NoChannelsYet => "Henüz kanal yok",
         NoCommunitiesYet => "Henüz topluluk yok",
-        ConversationsAppearHereOnceYourPhoneFinishesSyncing => "Telefonunuz eşitlemeyi tamamladığında sohbetler burada görünür.",
+        ConversationsAppearHereOnceYourPhoneFinishesSyncing => {
+            "Telefonunuz eşitlemeyi tamamladığında sohbetler burada görünür."
+        }
         Status => "Durum",
         Recent => "Son kullanılanlar",
         PostStatus => "Durum paylaş",
@@ -267,7 +278,9 @@ const fn turkish(message: TextKey) -> &'static str {
         DMYAtHM => "%d.%m.%Y %H:%M",
         Online => "Çevrimiçi",
         Language => "Dil",
-        LanguageChangesApplyImmediatelySaveToKeepThisChoice => "Dil hemen değişir. Seçimi korumak için kaydedin.",
+        LanguageChangesApplyImmediatelySaveToKeepThisChoice => {
+            "Dil hemen değişir. Seçimi korumak için kaydedin."
+        }
         SearchChats => "Sohbetlerde ara…",
         UnknownContact => "Bilinmeyen kişi",
         Monday => "Pazartesi",
@@ -313,18 +326,28 @@ const fn turkish(message: TextKey) -> &'static str {
         NoRecentGifs => "Yüklü sohbetlerde son kullanılan GIF bulunamadı.",
         Gif => "GIF",
         Gifs => "GIF’ler",
-        ChooseStatusAudience => "Durum, WhatsApp gizlilik ayarlarının izin verdiği kişilerle paylaşılır. Yalnızca belirli kişilerle paylaşmak için onları seçin.",
+        ChooseStatusAudience => {
+            "Durum, WhatsApp gizlilik ayarlarının izin verdiği kişilerle paylaşılır. Yalnızca belirli kişilerle paylaşmak için onları seçin."
+        }
         NoStatusRecipientsFound => "Eşleşen sohbet yok",
         OriginalStatusUnavailable => "Bu durum artık burada görünmüyor.",
         VoiceMessagesCannotBeRecordedInThisBrowser => "Bu tarayıcıda sesli mesaj kaydedilemiyor",
         NothingToSaveThisFileCouldNotBeRead => "Bu dosya okunamadığı için kaydedilemedi",
         ThisFileCannotBeShownHere => "Bu dosya burada gösterilemiyor.",
-        NotSavedYetPressEnterOrClickSave => "Henüz kaydedilmedi. Enter’a basın veya Kaydet’i seçin.",
-        ItIsInThePluginsFolderButTheHostWouldNotRunIt => "Eklenti klasörde bulunuyor ancak çalıştırılamadı.",
+        NotSavedYetPressEnterOrClickSave => {
+            "Henüz kaydedilmedi. Enter’a basın veya Kaydet’i seçin."
+        }
+        ItIsInThePluginsFolderButTheHostWouldNotRunIt => {
+            "Eklenti klasörde bulunuyor ancak çalıştırılamadı."
+        }
         WatchesOnlyItCannotActOnYourAccount => "Yalnızca izler. Hesabınızda işlem yapamaz.",
         LetItActOnYourAccount => "Hesabınızda işlem yapmasına izin ver",
-        LoggedOutOnlyMessagesAndMediaStoredLocallyAreAvailable => "Oturum kapatıldı. Cihazda saklanan mesaj ve medyayı açabilirsiniz.",
-        OfflineYourMessagesStayReadableReconnectToSend => "Çevrimdışısınız. Mesajları okuyabilirsiniz. Göndermek için yeniden bağlanın.",
+        LoggedOutOnlyMessagesAndMediaStoredLocallyAreAvailable => {
+            "Oturum kapatıldı. Cihazda saklanan mesaj ve medyayı açabilirsiniz."
+        }
+        OfflineYourMessagesStayReadableReconnectToSend => {
+            "Çevrimdışısınız. Mesajları okuyabilirsiniz. Göndermek için yeniden bağlanın."
+        }
         HideTechnicalDetail => "Teknik ayrıntıyı gizle",
         ThisWindowWonTOpenTheAccount => "Bu pencere hesabı açmayacak",
         TheyAskedForVideoTurnTheCameraOn => "Karşı taraf görüntü istedi. Kamerayı açın.",
@@ -339,17 +362,25 @@ const fn turkish(message: TextKey) -> &'static str {
         YourMicrophoneIsOn => "Mikrofonunuz açık",
         ChoosingAnOutputDeviceIsNotSupportedYet => "Çıkış cihazı seçimi henüz desteklenmiyor",
         TurningTheCameraOn => "Kamera açılıyor…",
-        MessagesAreEndToEndEncryptedNobodyOutsideThisChatCanReadThem => "Mesajlar uçtan uca şifrelenir. Bu sohbetin dışındaki kişiler mesajları okuyamaz.",
+        MessagesAreEndToEndEncryptedNobodyOutsideThisChatCanReadThem => {
+            "Mesajlar uçtan uca şifrelenir. Bu sohbetin dışındaki kişiler mesajları okuyamaz."
+        }
         ImageTapToDownload => "[Görsel] İndirmek için dokunun",
         StickerTapToDownload => "[Çıkartma] İndirmek için dokunun",
         MultipleChoicesVotingUnavailableHere => "Çoklu seçenek · burada oy kullanılamıyor",
-        VoteRequestedNotConfirmedTapToRetry => "Oy isteği onaylanmadı. Yeniden denemek için dokunun.",
-        MultipleChoiceVotingRequiresSynchronizedBallots => "Çoklu oy için oyların eşitlenmesi gerekir",
+        VoteRequestedNotConfirmedTapToRetry => {
+            "Oy isteği onaylanmadı. Yeniden denemek için dokunun."
+        }
+        MultipleChoiceVotingRequiresSynchronizedBallots => {
+            "Çoklu oy için oyların eşitlenmesi gerekir"
+        }
         Requested => "İstendi",
         PauseWhenAudioIsReady => "Ses hazır olduğunda duraklat",
         PlayWhenAudioIsReady => "Ses hazır olduğunda oynat",
         StartingANewConversationIsNotAvailableYet => "Yeni sohbet başlatma henüz kullanılamıyor",
-        PickSomeoneOnTheLeftToSeeWhatTheyPosted => "Paylaşımlarını görmek için soldan bir kişi seçin.",
+        PickSomeoneOnTheLeftToSeeWhatTheyPosted => {
+            "Paylaşımlarını görmek için soldan bir kişi seçin."
+        }
         PreviousUpdate => "Önceki durum",
         NextUpdate => "Sonraki durum",
         LoadingThisUpdate => "Durum yükleniyor…",
@@ -357,93 +388,179 @@ const fn turkish(message: TextKey) -> &'static str {
         LoadMoreUpdates => "Daha fazla durum yükle",
         RemoveStatusMedia => "Kaldır",
         StatusCaption => "Açıklama ekle",
-        UpdatesFromYourContactsShowUpHereFor24Hours => "Kişilerinizin durumları burada 24 saat görünür.",
-        ReloadingStopsEveryPluginAndStartsWhatIsInTheFolderNow => "Yeniden yükleme tüm eklentileri durdurup klasörde bulunanları başlatır.",
+        UpdatesFromYourContactsShowUpHereFor24Hours => {
+            "Kişilerinizin durumları burada 24 saat görünür."
+        }
+        ReloadingStopsEveryPluginAndStartsWhatIsInTheFolderNow => {
+            "Yeniden yükleme tüm eklentileri durdurup klasörde bulunanları başlatır."
+        }
         MessageStoreShared => "Mesaj deposu (ortak)",
-        KeepRunningNote => "Kapalıyken pencereyi kapatmak Draftline’ı durdurur. Açıkken bildirimler gelmeye devam eder. Uygulamadan menü çubuğu veya sistem tepsisi simgesini kullanarak çıkabilirsiniz.",
+        KeepRunningNote => {
+            "Kapalıyken pencereyi kapatmak Draftline’ı durdurur. Açıkken bildirimler gelmeye devam eder. Uygulamadan menü çubuğu veya sistem tepsisi simgesini kullanarak çıkabilirsiniz."
+        }
         KeptIn => "Saklandığı yer",
         NowhereItLastsForThisRun => "Yalnızca bu oturumda geçerli",
-        PresetsWriteToTheSameThemeJsonYouCanEditByHand => "Tema seçimi elle de düzenleyebileceğiniz theme.json dosyasına kaydedilir.",
+        PresetsWriteToTheSameThemeJsonYouCanEditByHand => {
+            "Tema seçimi elle de düzenleyebileceğiniz theme.json dosyasına kaydedilir."
+        }
         ThisDeviceSIdentityAndHowToStartOver => "Bu cihazın kimliği ve yeniden eşleştirme.",
         WhatThisClientKeepsOnDisk => "Bu uygulamanın diskte sakladığı veriler.",
-        LoadedFromThePluginsFolderEachOneSaysWhatItMayDo => "Eklentiler klasörden yüklenir. Yetkilerini kendi ayrıntılarında görebilirsiniz.",
-        KeptInThisBrowserEachOneSaysWhatItMayDo => "Eklentiler bu tarayıcıda saklanır. Yetkilerini kendi ayrıntılarında görebilirsiniz.",
-        KeptInThisBrowserAndLoadedByTheTabHoldingThisAccount => "Bu tarayıcıda saklanır ve hesabı tutan sekme tarafından yüklenir.",
-        SpacingControlsAndIconsScaleWithThisNotJustText => "Metinle birlikte boşluklar, denetimler ve simgeler de ölçeklenir.",
+        LoadedFromThePluginsFolderEachOneSaysWhatItMayDo => {
+            "Eklentiler klasörden yüklenir. Yetkilerini kendi ayrıntılarında görebilirsiniz."
+        }
+        KeptInThisBrowserEachOneSaysWhatItMayDo => {
+            "Eklentiler bu tarayıcıda saklanır. Yetkilerini kendi ayrıntılarında görebilirsiniz."
+        }
+        KeptInThisBrowserAndLoadedByTheTabHoldingThisAccount => {
+            "Bu tarayıcıda saklanır ve hesabı tutan sekme tarafından yüklenir."
+        }
+        SpacingControlsAndIconsScaleWithThisNotJustText => {
+            "Metinle birlikte boşluklar, denetimler ve simgeler de ölçeklenir."
+        }
         NowhereToKeepAThemeOnThisPlatform => "Bu platformda tema kaydedilemiyor",
-        SavedDeviceUnavailableRefreshOrChooseAnotherDevice => "Kayıtlı cihaz kullanılamıyor. Listeyi yenileyin veya başka bir cihaz seçin.",
-        PreferencesApplyToYourNextCallTestEachDeviceBeforeCallingDeviceTestsAccessOnlyTheDeviceYou => "Tercihler sonraki aramanızda geçerli olur. Aramadan önce cihazları test edin. Test yalnızca seçtiğiniz cihaza erişir.",
+        SavedDeviceUnavailableRefreshOrChooseAnotherDevice => {
+            "Kayıtlı cihaz kullanılamıyor. Listeyi yenileyin veya başka bir cihaz seçin."
+        }
+        PreferencesApplyToYourNextCallTestEachDeviceBeforeCallingDeviceTestsAccessOnlyTheDeviceYou => {
+            "Tercihler sonraki aramanızda geçerli olur. Aramadan önce cihazları test edin. Test yalnızca seçtiğiniz cihaza erişir."
+        }
         ComposerPluginFormUnavailable => "Bu eklenti formu kullanılamıyor veya çok büyük",
         ComposerPlugins => "Sohbet araçları",
         CameraModesUnavailable => "Bu kamera için mod bilgisi yok",
         ThisMessageCanNoLongerBeDeleted => "Bu mesaj artık silinemez.",
         ThisMessageCanNoLongerBeEdited => "Bu mesaj artık düzenlenemez.",
-        TheDaemonDisconnectedBeforeConfirmingTheEdit => "Arka plan hizmeti düzenlemeyi onaylamadan bağlantı kesildi.",
-        TheDaemonSControlConnectionIsUnavailableReopenTheAppToPairAgain => "Arka plan hizmetine ulaşılamıyor. Yeniden eşleştirmek için uygulamayı tekrar açın.",
-        PairingCouldNotStartLocalHistoryHasBeenKeptTryAgain => "Eşleştirme başlatılamadı. Yerel geçmiş korundu. Yeniden deneyin.",
-        CameraPreviewIsStillStoppingAnswerAgainWhenItCloses => "Kamera önizlemesi kapanıyor. Kapandıktan sonra aramayı yeniden yanıtlayın.",
-        ThisBrowserCannotShowVideoSoYouWillHearThisCallButNotSeeIt => "Bu tarayıcı video gösteremiyor. Aramayı duyabilirsiniz.",
-        ThisBrowserCannotShowVideoSoThisIsAVoiceCall => "Bu tarayıcı video gösteremediği için arama sesli yapılacak.",
-        ThereIsNoDaemonToInstallIntoRightNow => "Eklentiyi kurmak için arka plan hizmetine ulaşılamıyor.",
-        VoiceMessagesCannotBeRecordedInThisBrowserNotice => "Bu tarayıcıda sesli mesaj kaydedilemiyor.",
+        TheDaemonDisconnectedBeforeConfirmingTheEdit => {
+            "Arka plan hizmeti düzenlemeyi onaylamadan bağlantı kesildi."
+        }
+        TheDaemonSControlConnectionIsUnavailableReopenTheAppToPairAgain => {
+            "Arka plan hizmetine ulaşılamıyor. Yeniden eşleştirmek için uygulamayı tekrar açın."
+        }
+        PairingCouldNotStartLocalHistoryHasBeenKeptTryAgain => {
+            "Eşleştirme başlatılamadı. Yerel geçmiş korundu. Yeniden deneyin."
+        }
+        CameraPreviewIsStillStoppingAnswerAgainWhenItCloses => {
+            "Kamera önizlemesi kapanıyor. Kapandıktan sonra aramayı yeniden yanıtlayın."
+        }
+        ThisBrowserCannotShowVideoSoYouWillHearThisCallButNotSeeIt => {
+            "Bu tarayıcı video gösteremiyor. Aramayı duyabilirsiniz."
+        }
+        ThisBrowserCannotShowVideoSoThisIsAVoiceCall => {
+            "Bu tarayıcı video gösteremediği için arama sesli yapılacak."
+        }
+        ThereIsNoDaemonToInstallIntoRightNow => {
+            "Eklentiyi kurmak için arka plan hizmetine ulaşılamıyor."
+        }
+        VoiceMessagesCannotBeRecordedInThisBrowserNotice => {
+            "Bu tarayıcıda sesli mesaj kaydedilemiyor."
+        }
         TheMicrophoneCouldNotBeOpened => "Mikrofon açılamadı.",
         RecordingCouldNotBeStarted => "Kayıt başlatılamadı.",
         TheRecordingCouldNotBeStopped => "Kayıt durdurulamadı.",
         ThatRecordingCouldNotBeSentNotConnected => "Bağlantı olmadığı için kayıt gönderilemedi.",
         TheRecordingEndedBeforeItWasEncoded => "Kodlama tamamlanmadan kayıt sona erdi",
         ThatRecordingWasTooShortToSend => "Kayıt gönderilemeyecek kadar kısa",
-        LoggingAtThatLevelNowButTheChoiceWillNotSurviveARestart => "Günlük düzeyi güncellendi. Seçim yeniden başlatıldığında sıfırlanır.",
-        SomeCachedProfilePhotosCouldNotBeClearedFreeBrowserStorageAndTryAgain => "Bazı profil fotoğrafları önbellekten silinemedi. Tarayıcıda yer açıp yeniden deneyin.",
+        LoggingAtThatLevelNowButTheChoiceWillNotSurviveARestart => {
+            "Günlük düzeyi güncellendi. Seçim yeniden başlatıldığında sıfırlanır."
+        }
+        SomeCachedProfilePhotosCouldNotBeClearedFreeBrowserStorageAndTryAgain => {
+            "Bazı profil fotoğrafları önbellekten silinemedi. Tarayıcıda yer açıp yeniden deneyin."
+        }
         CannotDownloadAudioWhileDisconnected => "Bağlantı yokken ses indirilemez",
         CouldNotDownloadThatAudio => "Ses indirilemedi",
         CouldNotDownloadThatImage => "Görsel indirilemedi",
         CouldNotDownloadThatFile => "Dosya indirilemedi",
-        ThatFileIsNoLongerInDownloadsSaveItAgainToOpenIt => "Dosya artık İndirilenler’de yok. Açmak için yeniden kaydedin.",
-        ThatFileIsNoLongerInDownloadsSaveItAgainToShowIt => "Dosya artık İndirilenler’de yok. Göstermek için yeniden kaydedin.",
+        ThatFileIsNoLongerInDownloadsSaveItAgainToOpenIt => {
+            "Dosya artık İndirilenler’de yok. Açmak için yeniden kaydedin."
+        }
+        ThatFileIsNoLongerInDownloadsSaveItAgainToShowIt => {
+            "Dosya artık İndirilenler’de yok. Göstermek için yeniden kaydedin."
+        }
         CouldNotDownloadThatVideo => "Video indirilemedi",
-        FinishEditingTheMessageBeforeAddingAFile => "Dosya eklemeden önce mesaj düzenlemesini bitirin.",
-        FinishOrCancelThePendingFileFirstThenDropAgain => "Bekleyen dosya işlemini bitirin veya iptal edin. Ardından dosyayı yeniden bırakın.",
+        FinishEditingTheMessageBeforeAddingAFile => {
+            "Dosya eklemeden önce mesaj düzenlemesini bitirin."
+        }
+        FinishOrCancelThePendingFileFirstThenDropAgain => {
+            "Bekleyen dosya işlemini bitirin veya iptal edin. Ardından dosyayı yeniden bırakın."
+        }
         FilesCannotBeSentRightNowNotConnected => "Bağlantı olmadığı için dosya gönderilemiyor.",
         AddACaption => "Açıklama ekle",
         PreviewEnded => "Önizleme sona erdi.",
-        CameraHasNotFinishedStoppingTryAgainBeforePlacingTheCall => "Kamera henüz durmadı. Aramadan önce yeniden deneyin.",
-        RefreshSavedDeviceSettingsBeforeMakingChanges => "Değişiklik yapmadan önce kayıtlı cihaz ayarlarını yenileyin.",
-        ConnectToTheDaemonToConfigureDevices => "Cihazları yapılandırmak için arka plan hizmetine bağlanın",
-        DeviceRequestDidNotFinishRefreshDevicesAndTryAgain => "Cihaz isteği tamamlanamadı. Cihazları yenileyip yeniden deneyin.",
-        CameraIsStillStoppingPressStopCameraPreviewToRetryBeforeCalling => "Kamera kapanıyor. Aramadan önce Kamera önizlemesini durdur’a basın.",
-        EndTheCurrentCallBeforeOpeningACameraPreview => "Kamera önizlemesini açmak için mevcut aramayı bitirin.",
+        CameraHasNotFinishedStoppingTryAgainBeforePlacingTheCall => {
+            "Kamera henüz durmadı. Aramadan önce yeniden deneyin."
+        }
+        RefreshSavedDeviceSettingsBeforeMakingChanges => {
+            "Değişiklik yapmadan önce kayıtlı cihaz ayarlarını yenileyin."
+        }
+        ConnectToTheDaemonToConfigureDevices => {
+            "Cihazları yapılandırmak için arka plan hizmetine bağlanın"
+        }
+        DeviceRequestDidNotFinishRefreshDevicesAndTryAgain => {
+            "Cihaz isteği tamamlanamadı. Cihazları yenileyip yeniden deneyin."
+        }
+        CameraIsStillStoppingPressStopCameraPreviewToRetryBeforeCalling => {
+            "Kamera kapanıyor. Aramadan önce Kamera önizlemesini durdur’a basın."
+        }
+        EndTheCurrentCallBeforeOpeningACameraPreview => {
+            "Kamera önizlemesini açmak için mevcut aramayı bitirin."
+        }
         OpeningCameraPreview => "Kamera önizlemesi açılıyor…",
         CameraPreviewDidNotStart => "Kamera önizlemesi başlatılamadı",
-        PreviewOnlyYourCameraIsNotBeingSentToAnyone => "Bu bir önizlemedir. Kamera görüntünüz paylaşılmıyor.",
+        PreviewOnlyYourCameraIsNotBeingSentToAnyone => {
+            "Bu bir önizlemedir. Kamera görüntünüz paylaşılmıyor."
+        }
         CameraPreviewStoppedResponding => "Kamera önizlemesi yanıt vermiyor",
         PreviewDecoderIsUnavailable => "Önizleme kod çözücüsü kullanılamıyor",
         PreviewDimensionsExceedTheSupportedLimit => "Önizleme boyutları desteklenen sınırı aşıyor",
         InvalidPreviewImage => "Geçersiz önizleme görseli",
-        CameraPreviewDisplayIsUnavailableFromThisBrowserConnection => "Bu tarayıcı bağlantısında kamera önizlemesi gösterilemiyor",
-        NotificationsGuidance => "Sistem izin verdiğinde bu pencere açıkken gelen mesajlar bildirim gösterebilir. Sessize alınmış, arşivlenmiş, kısıtlanmış, kendi gönderdiğiniz veya ekranda açık olan mesajlar için bildirim gösterilmez. Grupta doğrudan bahsedilirseniz bildirim gelebilir. Bildirime tıklamak sohbeti açar.",
+        CameraPreviewDisplayIsUnavailableFromThisBrowserConnection => {
+            "Bu tarayıcı bağlantısında kamera önizlemesi gösterilemiyor"
+        }
+        NotificationsGuidance => {
+            "Sistem izin verdiğinde bu pencere açıkken gelen mesajlar bildirim gösterebilir. Sessize alınmış, arşivlenmiş, kısıtlanmış, kendi gönderdiğiniz veya ekranda açık olan mesajlar için bildirim gösterilmez. Grupta doğrudan bahsedilirseniz bildirim gelebilir. Bildirime tıklamak sohbeti açar."
+        }
         PrivacyGuidance => "Mesajlar uçtan uca şifrelenir. Anahtarlar bu cihazdaki depoda kalır.",
-        UnlinkGuidance => "Bağlantıyı kaldırmak bu cihazdaki mesajları, kişileri, anahtarları ve indirilen medyayı siler. Yeni bağlantı QR koduyla başlar.",
-        CacheGuidance => "Önbelleği temizlemek mesajları korur. Yeniden açılan medya tekrar indirilir.",
+        UnlinkGuidance => {
+            "Bağlantıyı kaldırmak bu cihazdaki mesajları, kişileri, anahtarları ve indirilen medyayı siler. Yeni bağlantı QR koduyla başlar."
+        }
+        CacheGuidance => {
+            "Önbelleği temizlemek mesajları korur. Yeniden açılan medya tekrar indirilir."
+        }
         ThemeWarning => "Dosyadaki bazı ayarlar uygulanamadı. Temanın diğer ayarları korundu.",
-        OfflineHistoryGuidance => "Saklanan mesajları ve önbellekteki medyayı yerel olarak okuyabilirsiniz. Çevrimdışı modda WhatsApp istekleri engellenir. Yeniden eşleştirme ayrı bir yerel hesap kullanır ve bu geçmişi korur.",
-        PluginNotRunGuidance => "Eklenti klasörde ancak çalıştırılamadı. Nedeni arka plan hizmetinin günlüğünde bulunur. Başka bir kullanıcının yazabildiği dosyalar açılmaz.",
+        OfflineHistoryGuidance => {
+            "Saklanan mesajları ve önbellekteki medyayı yerel olarak okuyabilirsiniz. Çevrimdışı modda WhatsApp istekleri engellenir. Yeniden eşleştirme ayrı bir yerel hesap kullanır ve bu geçmişi korur."
+        }
+        PluginNotRunGuidance => {
+            "Eklenti klasörde ancak çalıştırılamadı. Nedeni arka plan hizmetinin günlüğünde bulunur. Başka bir kullanıcının yazabildiği dosyalar açılmaz."
+        }
         AddPluginHere => "Aşağıdan bir .wasm dosyası ekleyin. Eklenti eklenir eklenmez başlar.",
-        AddPluginOtherTab => "Aşağıdan bir .wasm dosyası ekleyin. Eklenti, hesabı tutan sekmede başlar.",
+        AddPluginOtherTab => {
+            "Aşağıdan bir .wasm dosyası ekleyin. Eklenti, hesabı tutan sekmede başlar."
+        }
         OnePluginAtATime => "Her seferinde bir .wasm dosyası seçin.",
         VideosNotSupported => "Bu tarayıcıda video oynatılamıyor.",
         DeleteUnavailable => "Arka plan hizmeti kullanılamadığı için mesaj silinemedi.",
         DeleteFailed => "Mesaj silinemedi",
         DeleteDisconnected => "Arka plan hizmetinin bağlantısı kesildiği için mesaj silinemedi.",
-        NoPeerConnection => "Bu tarayıcı, arama medyasını taşıyan RTCPeerConnection özelliğini desteklemiyor.",
-        CallInOtherTab => "Bu hesabı başka bir sekme çalıştırıyor. Arama için o sekmenin mikrofonu ve hoparlörleri kullanılır. Aramayı o sekmeden başlatın.",
+        NoPeerConnection => {
+            "Bu tarayıcı, arama medyasını taşıyan RTCPeerConnection özelliğini desteklemiyor."
+        }
+        CallInOtherTab => {
+            "Bu hesabı başka bir sekme çalıştırıyor. Arama için o sekmenin mikrofonu ve hoparlörleri kullanılır. Aramayı o sekmeden başlatın."
+        }
         FaultUnreachableTitle => "WhatsApp’a ulaşılamıyor",
         FaultUnreachableBody => "Mesajlar bu cihazda saklanıyor. Yeniden bağlanma denenecek.",
         FaultFellBehindTitle => "Arka plan hizmetine yeniden bağlanılıyor",
-        FaultFellBehindBody => "Bu pencere güncellemeleri kaçırdı ve yeniden bağlanıyor. Veriler korundu.",
+        FaultFellBehindBody => {
+            "Bu pencere güncellemeleri kaçırdı ve yeniden bağlanıyor. Veriler korundu."
+        }
         FaultOversizedTitle => "Arka plan hizmetinden gelen veri okunamadı",
-        FaultOversizedBody => "Bir veri parçası pencerenin kabul ettiği sınırı aşıyor. Yeniden bağlanmak sorunu çözmez. Mesajlar bu cihazda saklanıyor.",
+        FaultOversizedBody => {
+            "Bir veri parçası pencerenin kabul ettiği sınırı aşıyor. Yeniden bağlanmak sorunu çözmez. Mesajlar bu cihazda saklanıyor."
+        }
         FaultMismatchedTitle => "Pencere ve arka plan hizmeti uyumsuz",
-        FaultMismatchedBody => "Bileşenler farklı sürümlerde. Draftline’dan tamamen çıkıp yeniden açın.",
+        FaultMismatchedBody => {
+            "Bileşenler farklı sürümlerde. Draftline’dan tamamen çıkıp yeniden açın."
+        }
         LogOffNote => "Günlük kaydı tutulmaz.",
         LogErrorNote => "Yalnızca hatalar.",
         LogWarnNote => "Hatalar ve şüpheli durumlar.",

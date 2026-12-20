@@ -315,6 +315,11 @@ impl<'a> Frames<'a> {
             DaemonMessage::AccountRetired { account, successor } => {
                 self.publish(FromDaemon::AccountRetired { account, successor })?;
             }
+            DaemonMessage::LocalAccounts { id, accounts } => {
+                if let Some(Awaiting::LocalAccounts(tx)) = take_pending(self.pending, id) {
+                    let _ = tx.send(Ok(accounts));
+                }
+            }
             DaemonMessage::AccountCreated { id, account } => {
                 if let Some(Awaiting::Account(tx)) = take_pending(self.pending, id) {
                     let _ = tx.send(Ok(account));
@@ -384,6 +389,9 @@ impl<'a> Frames<'a> {
             DaemonMessage::ShowWindow => self.publish(FromDaemon::ShowWindow)?,
             DaemonMessage::OpenChat { phone, text } => {
                 self.publish(FromDaemon::OpenChat { phone, text })?
+            }
+            DaemonMessage::McpDraftOffered { chat, id, revision } => {
+                self.publish(FromDaemon::McpDraftOffered { chat, id, revision })?
             }
             DaemonMessage::HideWindow => self.publish(FromDaemon::HideWindow)?,
             // The id the module claimed, which is the daemon's answer and not

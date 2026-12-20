@@ -9,6 +9,8 @@ mod devices;
 #[cfg(target_os = "macos")]
 mod mcp;
 mod panes;
+#[cfg(target_os = "macos")]
+pub(crate) use panes::account_choices;
 
 use gpui::{
     App, Context, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,

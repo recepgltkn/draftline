@@ -1,5 +1,5 @@
 //! Sender revokes. A revoked message is a fact, not a sentence: the row stays
-//! as a tombstone, and nothing arriving later resurrects its content.
+//! as a tombstone. Already received text can remain visible with a deletion label.
 
 use diesel::prelude::*;
 
@@ -51,7 +51,6 @@ pub(super) fn apply_revoke(
         )
         .set((
             dsl::revoked.eq(true),
-            dsl::text_content.eq(None::<String>),
             dsl::proto.eq(None::<Vec<u8>>),
             // No bytes left to decode; reset the representation so a `NULL`
             // tombstone never claims a codec.
@@ -60,6 +59,13 @@ pub(super) fn apply_revoke(
         .execute(conn)?;
         if updated == 0 {
             return Ok(false);
+        }
+        // Retain text that was already received. A local deletion still drops
+        // its text, and a revoke that beat delivery stays an empty tombstone.
+        if target_from_me || locally_sent {
+            diesel::update(dsl::messages.filter(dsl::id.eq(target.id)))
+                .set(dsl::text_content.eq(None::<String>))
+                .execute(conn)?;
         }
         return refresh_preview_if_latest_row(conn, device_id, chat, target.id, None, None);
     }

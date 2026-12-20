@@ -10,6 +10,10 @@ pub enum Request {
     GetConnectionStatus,
     LocalStatus,
     CodexHeartbeat,
+    OpenImage {
+        chat: String,
+        message_id: String,
+    },
     SearchMessages {
         chat: String,
         query: String,
@@ -39,9 +43,25 @@ pub enum Request {
         id: u64,
         revision: u64,
     },
+    PrepareSend {
+        id: u64,
+        revision: u64,
+    },
+    ConfirmSend {
+        preview: SendPreview,
+    },
     OpenDraft {
         id: u64,
         revision: u64,
+    },
+    DraftOpenStatus {
+        id: u64,
+        revision: u64,
+    },
+    DraftApplied {
+        id: u64,
+        revision: u64,
+        chat: String,
     },
     LoadOfferedDraft {
         account_id: i32,
@@ -53,6 +73,7 @@ pub enum Request {
 impl Request {
     pub const fn operation(&self) -> &'static str {
         match self {
+            Self::OpenImage { .. } => "open_image",
             Self::SearchMessages { .. } => "search_messages",
             Self::LocalStatus => "local_status",
             Self::CodexHeartbeat => "codex_heartbeat",
@@ -66,7 +87,11 @@ impl Request {
             Self::UpdateDraft { .. } => "update_draft",
             Self::GetDrafts => "get_drafts",
             Self::DiscardDraft { .. } => "discard_draft",
+            Self::PrepareSend { .. } => "prepare_send",
+            Self::ConfirmSend { .. } => "confirm_send",
             Self::OpenDraft { .. } => "open_draft",
+            Self::DraftOpenStatus { .. } => "draft_open_status",
+            Self::DraftApplied { .. } => "draft_applied",
             Self::LoadOfferedDraft { .. } => "load_offered_draft",
         }
     }
@@ -75,10 +100,24 @@ impl Request {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Draft {
     pub id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guid: Option<String>,
     pub revision: u64,
     pub chat: String,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SendPreview {
+    pub id: u64,
+    pub guid: String,
+    pub revision: u64,
+    pub chat: String,
+    pub recipient: String,
+    pub text: String,
     pub reply_to: Option<String>,
 }
 
@@ -116,6 +155,8 @@ mod tests {
     }
 }
 
+pub const MAX_IMAGE_BYTES: usize = 3 * 1024 * 1024;
+pub const MAX_IMAGE_RESPONSE_BYTES: usize = MAX_IMAGE_BYTES.div_ceil(3) * 4 + 1024;
 pub const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 
 #[cfg(target_os = "macos")]

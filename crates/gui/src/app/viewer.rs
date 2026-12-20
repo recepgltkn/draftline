@@ -63,6 +63,13 @@ impl Viewer {
         cx.notify();
     }
 
+    pub(super) fn zoom(&mut self, amount: i8, cx: &mut Context<Self>) {
+        if let Some(viewer) = self.showing.as_mut() {
+            viewer.change_zoom(amount);
+            cx.notify();
+        }
+    }
+
     pub(super) fn close(&mut self, cx: &mut Context<Self>) -> bool {
         if self.showing.take().is_some() {
             cx.notify();
@@ -162,6 +169,7 @@ pub struct MediaViewer {
     /// timeline puts them in, so left and right mean what they look like.
     pub items: Vec<String>,
     pub current: usize,
+    zoom: u8,
 }
 
 impl MediaViewer {
@@ -180,6 +188,7 @@ impl MediaViewer {
             jid,
             items,
             current,
+            zoom: 4,
         })
     }
 
@@ -192,6 +201,14 @@ impl MediaViewer {
         (self.items.len() > 1).then(|| crate::tr!(match_count, self.current + 1, self.items.len()))
     }
 
+    pub fn zoom(&self) -> f32 {
+        f32::from(self.zoom) / 4.0
+    }
+
+    pub fn change_zoom(&mut self, amount: i8) {
+        self.zoom = self.zoom.saturating_add_signed(amount).clamp(4, 16);
+    }
+
     pub fn can_step(&self) -> bool {
         self.items.len() > 1
     }
@@ -201,6 +218,7 @@ impl MediaViewer {
         if self.items.len() < 2 {
             return;
         }
+        self.zoom = 4;
         let last = self.items.len() - 1;
         self.current = if forward {
             if self.current >= last {
@@ -231,10 +249,14 @@ impl MediaViewer {
             return false;
         }
         self.current = showing
-            .and_then(|id| self.items.iter().position(|candidate| *candidate == id))
+            .as_deref()
+            .and_then(|id| self.items.iter().position(|candidate| candidate == id))
             // The one being looked at is gone; the nearest surviving
             // neighbour is a better answer than closing on the reader.
             .unwrap_or_else(|| self.current.min(self.items.len() - 1));
+        if self.current_id() != showing.as_deref() {
+            self.zoom = 4;
+        }
         true
     }
 }

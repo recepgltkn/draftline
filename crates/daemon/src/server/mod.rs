@@ -852,7 +852,14 @@ where
                                 },
                             )?,
                         }),
+                        ClientRequest::CreateAccount if cfg!(target_os = "macos")
+                            && oxidezap_ipc::account_id().is_none() =>
+                            Some(local_accounts(&registry, id, LocalAccountsRequest::Activate(None)).await?),
                         ClientRequest::CreateAccount => Some(create_account(&registry, id).await?),
+                        ClientRequest::ListLocalAccounts =>
+                            Some(local_accounts(&registry, id, LocalAccountsRequest::List).await?),
+                        ClientRequest::ActivateAccount { account } =>
+                            Some(local_accounts(&registry, id, LocalAccountsRequest::Activate(Some(account))).await?),
                         ClientRequest::RelinkAccount { account } => Some(match id {
                             Some(id) => match registry.relink(account).await {
                                 Ok(account) => serde_json::to_string(&DaemonMessage::AccountCreated { id, account })?,
@@ -1097,6 +1104,56 @@ fn request_name(request: &ClientRequest) -> &'static str {
         ClientRequest::Snapshot => "snapshot",
         _ => "request",
     }
+}
+
+enum LocalAccountsRequest {
+    List,
+    Activate(Option<oxidezap_core::AccountId>),
+}
+
+async fn local_accounts(
+    registry: &AccountRegistry,
+    id: Option<RequestId>,
+    request: LocalAccountsRequest,
+) -> Result<String> {
+    let Some(id) = id else {
+        return error_frame(
+            None,
+            ProtocolError::Malformed {
+                detail: "account request needs an id".into(),
+            },
+        );
+    };
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(supervisor) = registry.supervisor() {
+        let result = match request {
+            LocalAccountsRequest::List => supervisor
+                .local_accounts()
+                .await
+                .map(|accounts| DaemonMessage::LocalAccounts { id, accounts }),
+            LocalAccountsRequest::Activate(account) => supervisor
+                .activate(account)
+                .await
+                .map(|account| DaemonMessage::AccountCreated { id, account }),
+        };
+        return match result {
+            Ok(frame) => Ok(serde_json::to_string(&frame)?),
+            Err(error) => error_frame(
+                Some(id),
+                ProtocolError::Refused {
+                    detail: error.to_string(),
+                },
+            ),
+        };
+    }
+    let _ = registry;
+    let _ = request;
+    error_frame(
+        Some(id),
+        ProtocolError::Refused {
+            detail: "account switching is unavailable".into(),
+        },
+    )
 }
 
 /// Answer `ClientRequest::CreateAccount`: allocate a new local account and

@@ -198,6 +198,11 @@ catalog! {
     NotSentRetry => ("Not sent · retry", "Não enviada · tentar novamente");
     SendThisMessageAgain => ("Send this message again", "Enviar esta mensagem novamente");
     Edit => ("Edit", "Editar");
+    Accounts => ("Accounts", "Contas");
+    AddAccount => ("Link another account", "Vincular outra conta");
+    ActiveAccount => ("Active", "Ativa");
+    SwitchAccount => ("Switch", "Alternar");
+    AccountSwitchFailed => ("Could not switch accounts.", "Não foi possível alternar de conta.");
     CopyText => ("Copy text", "Copiar texto");
     DeleteForEveryone => ("Delete for everyone", "Apagar para todos");
     DeleteForMe => ("Delete for me", "Apagar para mim");

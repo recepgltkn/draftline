@@ -235,6 +235,14 @@ impl WhatsAppClient {
                 .map_err(|e| format!("database query failed: {e}"))?;
             if let Some(s) = stored {
                 let mut msgs = vec![stored_to_chat_message(s)];
+                Self::hydrate_reactions(
+                    &live.chat_store,
+                    &live.client,
+                    &live.names,
+                    &chat,
+                    &mut msgs,
+                )
+                .await;
                 Self::hydrate_sender_names(
                     &live.chat_store,
                     &live.client,

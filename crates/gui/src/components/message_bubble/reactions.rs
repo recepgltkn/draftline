@@ -1,9 +1,10 @@
-//! Reactions, and the hover actions on a bubble.
+//! Reaction controls and message shortcuts.
 
 use std::collections::HashMap;
 
 use gpui::{
-    App, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder as _,
+    App, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::ActiveTheme as _;
 use gpui_component::button::ButtonVariants as _;
@@ -13,7 +14,45 @@ use crate::app::{BubbleIds, WhatsAppApp};
 use crate::components::{ProductIcon, parts};
 use crate::theme::Metrics;
 
-/// The reaction chips hanging off a bubble's lower edge.
+#[derive(IntoElement)]
+struct ReactionEmoji {
+    text: SharedString,
+    size: gpui::Pixels,
+}
+
+impl RenderOnce for ReactionEmoji {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::emoji::picture(self.text.as_ref(), self.size, window, cx)
+    }
+}
+
+pub fn reaction_button(
+    ids: &BubbleIds,
+    message_id: String,
+    entity: Entity<WhatsAppApp>,
+    metrics: Metrics,
+) -> impl IntoElement + use<> {
+    let button = parts::icon_button(
+        ids.react.clone(),
+        ProductIcon::Smile.into(),
+        crate::tr!(React),
+        metrics.icon_button(),
+    )
+    .xsmall();
+    #[cfg(test)]
+    let button = {
+        use gpui::InteractiveElement as _;
+        let selector = ids.react.clone();
+        button.debug_selector(move || selector.to_string())
+    };
+    button.on_click(move |_, window, cx| {
+        entity.update(cx, |app, cx| {
+            app.open_reaction_picker(&message_id, window.mouse_position(), cx)
+        });
+    })
+}
+
+/// Reaction chips displayed below their message.
 ///
 /// Outside the bubble rather than in it: a reaction is something other people
 /// added to the message, and drawing it inside makes it read as part of what
@@ -21,6 +60,7 @@ use crate::theme::Metrics;
 pub fn render_reactions(
     reactions: HashMap<String, Vec<String>>,
     is_from_me: bool,
+    own_reaction: Option<&str>,
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
@@ -32,7 +72,8 @@ pub fn render_reactions(
     div()
         .flex()
         .gap(metrics.space_xs())
-        .mt(-metrics.reaction_overlap())
+        .mt(metrics.space_xxs())
+        .flex_wrap()
         .px(metrics.space_md())
         .map(|el| {
             if is_from_me {
@@ -43,6 +84,7 @@ pub fn render_reactions(
         })
         .children(sorted.into_iter().map(|(emoji, senders)| {
             let count = senders.len();
+            let mine = own_reaction == Some(emoji.as_str());
             let emoji: SharedString = emoji.into();
 
             div()
@@ -51,15 +93,17 @@ pub fn render_reactions(
                 .gap(metrics.space_xxs())
                 .px(metrics.space_sm())
                 .rounded_full()
-                .bg(cx.theme().secondary)
+                .bg(if mine {
+                    cx.theme().accent
+                } else {
+                    cx.theme().secondary
+                })
                 .border_1()
                 .border_color(cx.theme().border)
-                .child(
-                    div()
-                        .font_family(crate::emoji::FAMILY)
-                        .text_size(metrics.text_small())
-                        .child(emoji),
-                )
+                .child(ReactionEmoji {
+                    text: emoji,
+                    size: metrics.text_body(),
+                })
                 // A lone reaction needs no "1" beside it; the chip is the count.
                 .when(count > 1, |el| {
                     el.child(
@@ -85,13 +129,16 @@ pub fn render_reaction_picker(
     metrics: Metrics,
     cx: &App,
 ) -> impl IntoElement + use<> {
+    let close = entity.clone();
     div()
+        .on_mouse_down_out(move |_, _, cx| {
+            close.update(cx, |app, cx| app.close_reaction_picker(cx));
+        })
         .flex()
         .gap(metrics.space_xxs())
         .items_center()
         .px(metrics.space_xs())
         .py(metrics.space_xxs())
-        .mt(metrics.space_xs())
         .rounded_full()
         .bg(cx.theme().popover)
         .border_1()
@@ -107,9 +154,11 @@ pub fn render_reaction_picker(
                 "quick-react-{message_id}-{emoji}"
             )))
             .ghost()
-            .font_family(crate::emoji::FAMILY)
             .xsmall()
-            .label(emoji)
+            .child(ReactionEmoji {
+                text: emoji.into(),
+                size: metrics.text_body(),
+            })
             .tooltip(crate::tr!(react_emoji, emoji))
             .on_click(move |_, window, cx| {
                 picker_entity.update(cx, |app, cx| {
@@ -119,7 +168,7 @@ pub fn render_reaction_picker(
         }))
 }
 
-/// React, reply and copy, revealed on hover.
+/// Reply, forward and copy, revealed on hover.
 ///
 /// Hover-only is acceptable here because none of the three is the only route
 /// to its command: each is also on the message's context menu, which is what
@@ -138,8 +187,6 @@ pub fn render_hover_actions(
     let forward_entity = entity.clone();
     let reply_id = message_id.clone();
     let reply_entity = entity.clone();
-    let picker_id = message_id;
-    let picker_entity = entity;
     let has_text = !content.is_empty();
 
     let action = |id: SharedString, icon: Icon, tip: &'static str| {
@@ -158,20 +205,6 @@ pub fn render_hover_actions(
         .flex()
         .gap(metrics.space_xxs())
         .items_center()
-        .child(
-            // Opens the quick-react strip under this bubble, drawn inline
-            // rather than as a popup the virtual list cannot anchor. The
-            // same emojis are on the message's context menu, which is the
-            // route keyboard users take.
-            action(
-                ids.react.clone(),
-                ProductIcon::Smile.into(),
-                crate::tr!(React),
-            )
-            .on_click(move |_, _window, cx| {
-                picker_entity.update(cx, |app, cx| app.toggle_reaction_picker(&picker_id, cx));
-            }),
-        )
         .child(
             action(
                 ids.reply.clone(),

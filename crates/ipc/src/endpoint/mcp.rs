@@ -9,7 +9,15 @@ pub fn exchange_mcp(request: Request) -> io::Result<Response> {
     let path = socket_path().ok_or_else(|| io::Error::other("missing runtime directory"))?;
     let mut stream = UnixStream::connect(path)?;
     super::stream::check_peer(&stream)?;
-    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+    let (timeout, max_response) = if matches!(request, Request::OpenImage { .. }) {
+        (
+            Duration::from_secs(22),
+            crate::mcp::MAX_IMAGE_RESPONSE_BYTES,
+        )
+    } else {
+        (Duration::from_secs(1), MAX_RESPONSE_BYTES)
+    };
+    stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(Duration::from_secs(1)))?;
 
     let mut bytes = serde_json::to_vec(&request)?;
@@ -20,9 +28,8 @@ pub fn exchange_mcp(request: Request) -> io::Result<Response> {
     stream.write_all(&bytes)?;
 
     let mut response = Vec::new();
-    BufReader::new(stream.take((MAX_RESPONSE_BYTES + 1) as u64))
-        .read_until(b'\n', &mut response)?;
-    if !response.ends_with(b"\n") || response.len() > MAX_RESPONSE_BYTES {
+    BufReader::new(stream.take((max_response + 1) as u64)).read_until(b'\n', &mut response)?;
+    if !response.ends_with(b"\n") || response.len() > max_response {
         return Err(io::Error::other("invalid MCP response frame"));
     }
     Ok(serde_json::from_slice(&response)?)

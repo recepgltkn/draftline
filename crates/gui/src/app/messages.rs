@@ -316,7 +316,10 @@ mod tests {
                         is_group,
                         is_own_number: false,
                         quoted_sender_is_self: false,
+                        quoted_author_avatar: None,
                         starts_run: true,
+                        author_avatar: None,
+                        own_reaction: None,
                         video_player_state: None,
                         video_frame: None,
                         decoded_image: None,
@@ -325,7 +328,6 @@ mod tests {
                         is_downloading: false,
                         is_preparing: false,
                         saved_document_path: None,
-                        reaction_picker_open: false,
                         selecting: None,
                     };
                     render_message_bubble(props, self.app.clone(), layout, cx)
@@ -666,16 +668,6 @@ mod tests {
             let bubble = cx
                 .debug_bounds(Box::leak(format!("react-{id}").into_boxed_str()))
                 .unwrap_or_else(|| panic!("react-{id} is not laid out"));
-            // Reach it the way a pointer does: over the row first, then onto
-            // the revealed control.
-            cx.simulate_mouse_move(
-                bubble.center() - gpui::point(gpui::px(200.), gpui::px(0.)),
-                None,
-                gpui::Modifiers::default(),
-            );
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-            cx.simulate_mouse_move(bubble.center(), None, gpui::Modifiers::default());
-            cx.update(|window, cx| window.draw(cx).clear(cx));
             cx.simulate_click(bubble.center(), gpui::Modifiers::default());
             cx.run_until_parked();
             assert_eq!(

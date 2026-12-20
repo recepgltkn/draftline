@@ -161,15 +161,7 @@ impl WhatsAppApp {
                 }
             }
             UiEvent::AvatarReady { jid, key } => {
-                self.avatar_manager.on_avatar_ready(&jid, &key);
-                if let Some(chat) = self.find_chat_mut(&jid) {
-                    // An empty key is WhatsApp saying this chat has no
-                    // picture: the placeholder is the right drawing, and any
-                    // cached bytes have to stop being pointed at.
-                    chat.ready_avatar(key);
-                    self.invalidate_chat_cache();
-                    cx.notify();
-                }
+                self.note_avatar_ready(jid, key, cx);
             }
             UiEvent::AvatarFailed { jid, retryable } => {
                 let until = self.avatar_manager.on_avatar_failed(&jid, retryable);
@@ -360,6 +352,13 @@ impl WhatsAppApp {
                     self.account_name = name;
                     self.account_jid = jid;
                     self.account_lid = lid;
+                    #[cfg(target_os = "macos")]
+                    {
+                        if oxidezap_ipc::mcp::enabled_account().is_some() && self.can_enable_mcp() {
+                            self.set_mcp_enabled(true, cx);
+                        }
+                        self.refresh_local_accounts(cx);
+                    }
                     // The rows say "(You)" off this, so they are stale now.
                     self.invalidate_chat_cache();
                     cx.notify();

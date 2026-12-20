@@ -95,7 +95,8 @@ async fn relay_revoke_identity_matrix_survives_redelivery_and_reopen() {
                 .unwrap();
             assert!(row.revoked, "{chat} {participant:?} before={before_target}");
             assert_eq!(row.from_me, target_own);
-            assert!(row.text.is_none());
+            let retained = (!before_target && !target_own).then_some("deleted content");
+            assert_eq!(row.text.as_deref(), retained);
             assert!(row.message.is_none());
             let unread = chat_store.unread_total().await.unwrap();
             chat_store.close().await.unwrap();
@@ -106,6 +107,7 @@ async fn relay_revoke_identity_matrix_survives_redelivery_and_reopen() {
             assert_eq!(rows.len(), 1);
             assert!(rows[0].revoked);
             assert_eq!(rows[0].from_me, target_own);
+            assert_eq!(rows[0].text.as_deref(), retained);
             assert_eq!(reopened.unread_total().await.unwrap(), unread);
         }
     }

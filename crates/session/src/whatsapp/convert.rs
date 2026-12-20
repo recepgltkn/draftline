@@ -64,6 +64,19 @@ pub(super) fn stored_to_chat_message(stored: oxidezap_chat_store::StoredMessage)
     let contacts = base_message.and_then(oxidezap_chat_store::shared_contacts_text);
     let pack = base_message.and_then(oxidezap_chat_store::sticker_pack_text);
     let content = match (&stored.text, stored.revoked) {
+        (Some(text), true)
+            if !stored.from_me
+                && matches!(
+                    stored.kind,
+                    oxidezap_chat_store::MessageKind::Text
+                        | oxidezap_chat_store::MessageKind::Image
+                        | oxidezap_chat_store::MessageKind::Video
+                        | oxidezap_chat_store::MessageKind::Document
+                )
+                && !text.trim().is_empty() =>
+        {
+            text.clone()
+        }
         (_, true) => "[Message deleted]".to_string(),
         (_, _) if business.is_some() => business
             .as_ref()

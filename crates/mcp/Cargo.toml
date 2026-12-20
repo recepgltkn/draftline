@@ -9,7 +9,7 @@ license.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 anyhow = { workspace = true }
 oxidezap-ipc = { workspace = true }
-rmcp = { version = "3.16.0", default-features = false, features = ["base64", "macros", "server", "schemars", "transport-io"] }
+rmcp = { version = "3.16.0", default-features = false, features = ["base64", "elicitation", "macros", "server", "schemars", "transport-io"] }
 schemars = "1.2.3"
 serde = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["macros", "rt", "time"] }

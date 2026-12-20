@@ -216,6 +216,21 @@ async fn run(hub: Arc<tray::TrayHub>) -> Result<()> {
             }
             Err(e) => log::error!("could not allocate the first account: {e:#}"),
         },
+        Ok(existing) if cfg!(target_os = "macos") && oxidezap_ipc::account_id().is_none() => {
+            let selected = oxidezap_ipc::background::path()
+                .and_then(|path| std::fs::read(path.with_file_name("account-selection.json")).ok())
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                .and_then(|value| {
+                    serde_json::from_value::<oxidezap_core::AccountId>(value["active"].clone()).ok()
+                });
+            if let Some(account) = existing
+                .iter()
+                .filter(|account| !registry.has_retirement(account.id))
+                .min_by_key(|account| (Some(account.id) != selected, account.id.get()))
+            {
+                supervisor.spawn(account.id).await;
+            }
+        }
         Ok(existing) => {
             for account in existing {
                 if !registry.has_retirement(account.id) {

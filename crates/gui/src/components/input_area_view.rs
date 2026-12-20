@@ -129,6 +129,7 @@ pub struct InputAreaView {
     /// not always one, and the design asks it to grow with what is typed.
     input: Entity<TextareaState>,
     mention_options: Vec<(String, String)>,
+    mention_options_query: Option<String>,
     emoji_picker: Entity<EmojiPicker>,
     emoji_open: bool,
     language: crate::i18n::Language,
@@ -208,6 +209,7 @@ impl InputAreaView {
         Self {
             input,
             mention_options: Vec::new(),
+            mention_options_query: None,
             emoji_picker,
             emoji_open: false,
             language: crate::i18n::Language::current(),
@@ -243,7 +245,11 @@ impl InputAreaView {
     ) {
         match event {
             InputEvent::PressEnter { shift: false, .. } => {
-                self.submit_input(window, cx);
+                if let Some((user, label)) = self.mention_options.first().cloned() {
+                    self.insert_mention(&user, &label, window, cx);
+                } else {
+                    self.submit_input(window, cx);
+                }
             }
             InputEvent::Change => {
                 // Handle typing indicator - minimal work, no notify
@@ -252,6 +258,7 @@ impl InputAreaView {
                         cx.emit(InputAreaEvent::MentionQuery(query));
                     } else if !self.mention_options.is_empty() {
                         self.mention_options.clear();
+                        self.mention_options_query = None;
                         cx.notify();
                     }
                 }
@@ -261,11 +268,30 @@ impl InputAreaView {
         }
     }
 
-    fn mention_query(&self, cx: &App) -> Option<String> {
-        let rope = self.input.read(cx).text();
-        let mut chars = rope.chars_at(rope.len());
-        let mut count = 0;
+    pub(crate) fn mention_query(&self, cx: &App) -> Option<String> {
+        self.active_mention(cx).map(|(query, _)| query)
+    }
+
+    fn active_mention(&self, cx: &App) -> Option<(String, std::ops::Range<usize>)> {
+        if self.editing || self.is_recording {
+            return None;
+        }
+        let state = self.input.read(cx);
+        let rope = state.text();
+        let cursor = state.cursor();
+        if state.tokens().iter().any(|span| {
+            span.token().id().starts_with("mention:")
+                && (span.range().start..=span.range().end).contains(&cursor)
+        }) {
+            return None;
+        }
+
+        let is_name_char = |ch: char| ch.is_alphanumeric() || ch == '_' || ch == '\u{307}';
+        let mut chars = rope.chars_at(cursor);
+        let mut reversed = Vec::new();
+        let mut start = cursor;
         while let Some(ch) = chars.prev() {
+            start -= ch.len_utf8();
             if ch == '@' {
                 if chars
                     .prev()
@@ -273,41 +299,79 @@ impl InputAreaView {
                 {
                     return None;
                 }
-                let mut tail = rope.chars_at(rope.len());
-                let reversed: Vec<_> = (0..count).filter_map(|_| tail.prev()).collect();
-                return Some(reversed.into_iter().rev().collect());
+                let end = cursor
+                    + rope
+                        .chars_at(cursor)
+                        .take_while(|&ch| is_name_char(ch))
+                        .map(char::len_utf8)
+                        .sum::<usize>();
+                let query = reversed.into_iter().rev().collect();
+                return Some((query, start..end));
             }
-            if !(ch.is_alphanumeric() || ch == '_') || count == 48 {
+            if !is_name_char(ch) || reversed.len() == 48 {
                 return None;
             }
-            count += 1;
+            reversed.push(ch);
         }
         None
     }
 
     pub(crate) fn set_mention_options(
         &mut self,
+        query: &str,
         options: Vec<(String, String)>,
         cx: &mut Context<Self>,
     ) {
+        if self.mention_query(cx).as_deref() != Some(query) {
+            return;
+        }
+        self.mention_options_query = Some(query.to_owned());
         if self.mention_options != options {
             self.mention_options = options;
             cx.notify();
         }
     }
 
-    fn insert_mention(&mut self, user: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.mention_query(cx).is_none() {
+    fn insert_mention(
+        &mut self,
+        user: &str,
+        label: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let options_query = self.mention_options_query.take();
+        self.mention_options.clear();
+        cx.notify();
+        let Some((query, range)) = self.active_mention(cx) else {
+            return;
+        };
+        if options_query.as_deref() != Some(query.as_str()) {
             return;
         }
-        let mut text = self.input.read(cx).text().to_string();
-        if let Some(at) = text.rfind('@') {
-            text.truncate(at + 1);
-            text.push_str(user);
-            text.push(' ');
-            self.swap_text(&text, window, cx);
-            self.focus_handle(cx).focus(window, cx);
-        }
+        self.input.update(cx, |state, cx| {
+            let mut range = range;
+            let next = state.text().chars_at(range.end).next();
+            let space = next.is_none() || next == Some(' ');
+            if next == Some(' ') {
+                range.end += 1;
+            }
+            let separator = if space { " " } else { "" };
+            let label = label.replace(
+                |ch: char| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'),
+                " ",
+            );
+            let token = gpui_component::input::InlineToken::new(
+                format!("mention:{user}"),
+                format!("@{user}{separator}"),
+            )
+            .with_label(format!("@{label}{separator}"));
+            if state
+                .replace_range_with_token(range, token, window, cx)
+                .is_ok()
+            {
+                state.focus(window, cx);
+            }
+        });
     }
 
     fn paste_image(&mut self, cx: &mut Context<Self>) {
@@ -406,6 +470,7 @@ impl InputAreaView {
     ) -> String {
         self.close_picker();
         self.mention_options.clear();
+        self.mention_options_query = None;
         let old = self.input.read(cx).text().to_string();
         self.input.update(cx, |state, cx| {
             state.set_value(crate::emoji::content(new_text), window, cx);
@@ -594,12 +659,13 @@ impl Render for InputAreaView {
                     div().flex().flex_wrap().gap(metrics.space_sm()).children(
                         self.mention_options.iter().map(|(user, label)| {
                             let id = user.clone();
+                            let name = label.clone();
                             let entity = entity.clone();
                             Button::new(gpui::SharedString::from(format!("mention-{user}")))
                                 .label(gpui::SharedString::from(label.clone()))
                                 .on_click(move |_, window, cx| {
                                     entity.update(cx, |view, cx| {
-                                        view.insert_mention(&id, window, cx)
+                                        view.insert_mention(&id, &name, window, cx)
                                     });
                                 })
                         }),

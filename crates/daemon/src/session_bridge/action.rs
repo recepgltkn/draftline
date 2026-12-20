@@ -23,6 +23,17 @@ use oxidezap_ipc::{CallAction, RequestId};
 /// being folded into the shared payload.
 #[derive(Debug)]
 pub enum Action {
+    OpenMcpImage {
+        chat: String,
+        message_id: String,
+        image: tokio::sync::oneshot::Sender<Result<Vec<u8>, &'static str>>,
+    },
+    #[cfg(target_os = "macos")]
+    SendMcpText {
+        identity: String,
+        epoch: usize,
+        request: oxidezap_ipc::SendText,
+    },
     SendText(oxidezap_ipc::SendText),
     StatusMutes {
         id: RequestId,

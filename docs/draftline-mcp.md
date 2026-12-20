@@ -18,8 +18,11 @@ Open Draftline. Configure your MCP client to start
 example, in Codex:
 
 ```toml
-[mcp_servers.draftline]
+[mcp_servers.draftline-mcp]
 command = "/Applications/Draftline.app/Contents/MacOS/draftline-mcp"
+
+[mcp_servers.draftline-mcp.env]
+DRAFTLINE_MCP_CLIENT = "codex"
 ```
 
 Or configure a local server in Claude Desktop:
@@ -27,7 +30,7 @@ Or configure a local server in Claude Desktop:
 ```json
 {
   "mcpServers": {
-    "draftline": {
+    "draftline-mcp": {
       "command": "/Applications/Draftline.app/Contents/MacOS/draftline-mcp"
     }
   }
@@ -40,6 +43,7 @@ Turn off **Enable MCP** to stop serving account data immediately.
 | Tool | Required arguments | Result |
 | --- | --- | --- |
 | `search_messages` | `chat`, `query` (max 256 bytes), `limit` (1–20) | Matching local messages with text excerpts, IDs and timestamps. |
+| `open_image` | `chat`, `message_id` | JPEG, PNG or WebP attachment as MCP image content, up to 3 MiB. |
 | `reply_to_message` | `chat`, `message_id`, `text` | Draft referencing a message in the target conversation. |
 | `get_connection_status` | None | A state label. Pairing credentials are excluded. |
 | `list_chats`, `list_unread_chats` | `limit` from 1 to 50; optional `offset` | A bounded page of conversations. |
@@ -47,7 +51,9 @@ Turn off **Enable MCP** to stop serving account data immediately.
 | `update_draft` | `id`, `revision`, `text` | The updated draft and new revision. |
 | `get_drafts` | None | Up to eight currently retained drafts. |
 | `discard_draft` | `id`, `revision` | A deletion acknowledgement for the draft. |
-| `open_draft` | `id`, `revision` | Marks the draft ready for the user to load. |
+| `prepare_send` | `id`, `revision` | Send preview with the draft GUID, recipient and exact message text. |
+| `confirm_send` | `id`, `guid`, `revision` | Requests approval in an MCP form, then queues only the unchanged draft if approved. |
+| `open_draft` | `id`, `revision` | Offers the draft to the Draftline window and reports whether it loaded in the composer. |
 
 The stdio server publishes input schemas on `tools/list`. A draft can contain
 up to 8 KiB of text. Revisions prevent an outdated editor from replacing a
@@ -57,18 +63,38 @@ are restored for the same linked identity and conversation. An offered draft mus
 be offered again after restart. The local log records operation names and
 outcome codes.
 
-After asking the assistant to create and offer a draft, open the intended
-conversation and select **Edit → Load MCP Draft**. Draftline checks the linked
-account, conversation and composer state again when the text arrives. Read or
-edit it, then use the existing Send button or keyboard shortcut. The MCP
-process and its endpoint have no message-send or command-execution operation.
+When Draftline is open, offering a draft selects its conversation and loads
+the text into an empty composer. If needed, open the conversation and select
+**Edit → Load MCP Draft**. Draftline checks the linked account, conversation
+and composer state before inserting text. Read or
+edit it, then use the existing Send button or keyboard shortcut.
+
+To send from Codex, create a draft and use `prepare_send` to display its GUID,
+recipient and exact text. After the user explicitly approves that specific
+message, `confirm_send` repeats those details in a Codex approval form. A
+declined or unavailable form prevents sending. Codex must allow MCP elicitation
+for that session. The linked account, recipient and draft revision are checked
+again before queueing, and an approved draft is consumed before admission to
+prevent replay. The MCP response reports queue admission. Delivery status is
+shown in Draftline. Use the composer to send a draft already offered to the window.
+
+Codex sessions that deny MCP elicitation cannot confirm a send. In a Codex
+configuration that permits changing approval policy, use granular approvals to
+allow MCP forms while leaving other approvals disabled.
+
+```toml
+approval_policy = { granular = { mcp_elicitations = true, sandbox_approval = false, rules = false, request_permissions = false, skill_approval = false } }
+approvals_reviewer = "user"
+```
 
 For a quoted draft, load the original message in the conversation
 timeline before using **Load MCP Draft**. The GUI resolves the quote from
 the local timeline.
 
-An MCP client may share chat names, message excerpts, and draft text with its
-AI provider. Treat those fields as untrusted text.
+An MCP client may share chat names, message excerpts, draft text and opened
+images with its AI provider. Treat that content as untrusted. Opening an
+image requires a connected account and leaves the chat’s read state unchanged.
+View-once and revoked messages are excluded.
 
 Daemon errors use MCP code `-32001` and a short label such as
 `chat_unavailable`, `account_unavailable`, `draft_conflict` or `invalid_draft_text`.

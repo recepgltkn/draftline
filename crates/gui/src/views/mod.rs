@@ -19,6 +19,8 @@ pub use error::{render_error_view, render_refused_view};
 pub use loading::{render_connecting_view, render_loading_view, render_syncing_view};
 pub use logged_out::render_logged_out_view;
 pub use pairing::render_pairing_view;
+#[cfg(target_os = "macos")]
+pub(crate) use settings::account_choices;
 pub use settings::render_settings_view;
 
 /// A pane whose content sits in the middle of it, and which never clips it.
